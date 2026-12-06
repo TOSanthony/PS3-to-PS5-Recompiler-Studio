@@ -42,7 +42,7 @@ pre{background:#0b0f19;border:1px solid var(--line);border-radius:8px;padding:10
 <div id="latestInfo" class="hint"></div>
 <h2 style="margin-top:16px">Mot de passe</h2>
 <div id="pwBlock"><div class="row"><div><label>Mot de passe actuel</label><input type="password" id="pwCur" autocomplete="current-password"></div>
-<div><label>Nouveau (10 caractères min.)</label><input type="password" id="pwNew" autocomplete="new-password"></div>
+<div><label>Nouveau (9 caractères min.)</label><input type="password" id="pwNew" autocomplete="new-password"></div>
 <div><label>Confirmation</label><input type="password" id="pwNew2" autocomplete="new-password"></div></div>
 <div style="margin-top:8px"><button id="pwBtn" class="sec">Changer le mot de passe</button></div><div id="pwMsg" class="hint"></div></div>
 </details></div>

@@ -87,7 +87,7 @@ case 'password':
     if ($wait !== null) { fail("Trop d'essais. Réessaie dans $wait s.", 429); }
     if (!password_verify((string)($in['current'] ?? ''), password_hash_value())) { throttle_fail('login'); usleep(600000); fail('Mot de passe actuel incorrect.', 403); }
     $new = (string)($in['new'] ?? '');
-    if (strlen($new) < 10) { fail('Le nouveau mot de passe doit faire au moins 10 caractères.'); }
+    if (strlen($new) < 9) { fail('Le nouveau mot de passe doit faire au moins 9 caractères.'); }
     if ($new !== (string)($in['confirm'] ?? '')) { fail('Les deux mots de passe sont différents.'); }
     try { auth_write($new, ['changed' => date('c')]); }
     catch (Throwable $t) { fail($t->getMessage(), 500); }
