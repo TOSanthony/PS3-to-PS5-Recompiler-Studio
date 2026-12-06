@@ -113,6 +113,20 @@ function release_lookup(bool $force = false): array {
     $tok = (string)(cfg()['github_token'] ?? '');
     $h = ['Accept: application/vnd.github+json'];
     if ($tok !== '') { $h[] = 'Authorization: Bearer ' . $tok; }
+    // 1) Fichier versionné dans le dépôt (dist/engine.json + dist/<fichier>), 2) à défaut : dernière release GitHub.
+    if ((cfg()['engine_source'] ?? 'repo') === 'repo') {
+        $branch = (string)(cfg()['github_branch'] ?? 'main');
+        $raw = rtrim((string)(cfg()['github_raw'] ?? 'https://raw.githubusercontent.com'), '/') . "/$repo/$branch/dist";
+        try {
+            $m = json_decode(http_get_text("$raw/engine.json", $tok !== '' ? ['Authorization: token ' . $tok] : []), true);
+            if (is_array($m) && preg_match('/^[0-9a-f]{64}$/', (string)($m['sha256'] ?? '')) && (int)($m['size'] ?? 0) > 0 && preg_match('/^[A-Za-z0-9._-]+$/', (string)($m['file'] ?? ''))) {
+                $info = ['repo' => $repo, 'fetched' => time(), 'tag' => 'v' . (string)($m['version'] ?? '?'), 'name' => (string)$m['file'], 'size' => (int)$m['size'],
+                         'url' => "$raw/" . $m['file'], 'sha256' => (string)$m['sha256'], 'published' => ''];
+                @write_private($cache, json_encode($info));
+                return $info;
+            }
+        } catch (Throwable $t) { /* repli sur les releases */ }
+    }
     $rel = json_decode(http_get_text("$api/repos/$repo/releases/latest", $h), true);
     if (!is_array($rel) || empty($rel['tag_name'])) { throw new RuntimeException('Réponse GitHub invalide.'); }
     $name = (string)(cfg()['asset_name'] ?? 'ps3web-engine-linux-x86_64');
