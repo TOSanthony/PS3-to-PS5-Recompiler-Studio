@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
+require __DIR__ . '/components.php';
 require_access();
 $a = $_GET['a'] ?? '';
 
@@ -13,7 +14,10 @@ if ($a === 'icon') {                                   // vignette ICON0.PNG d'u
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 if (in_array($a, ['settings', 'scan', 'fw_status', 'fw_download', 'start'], true) && !engine_installed()) {
-    fail('Moteur non installé : ouvre « Paramètres → Composants » et clique sur Installer.', 503);
+    fail('Moteur non installé : ouvre « Paramètres » et télécharge-le.', 503);
+}
+if ($a === 'start' && !runtime_ready()) {
+    fail('Runtime PS5 incomplet : ouvre « Paramètres » et télécharge les fichiers manquants.', 503);
 }
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
 if ($post) { check_csrf(); }
@@ -27,40 +31,33 @@ case 'settings':
     echo json_encode(run_py(['settings']), JSON_UNESCAPED_UNICODE); break;
 
 case 'components':
-    $n = '/engine-dist/ps3web-engine/_internal/assets/native/';
     $root = realpath(__DIR__ . '/..');
-    $files = [];
-    foreach (['runtime.elf', 'libc.prx', 'spu-llvm-emitter.elf'] as $f) { $files[$f] = is_file($root . $n . $f); }
-    $inst = is_file(DATA . '/installed.json') ? json_decode((string)file_get_contents(DATA . '/installed.json'), true) : null;
-    $ver = engine_installed() ? run_py(['version'], 20, true) : null;
+    $ver = (($_GET['info'] ?? '') === '1' && engine_installed()) ? run_py(['version'], 30, true) : null;
     echo json_encode([
-        'engine' => ['installed' => engine_installed(), 'info' => $ver],
-        'runtime' => $files,
-        'installed' => is_array($inst) ? $inst : null,
+        'components' => components_status(),
+        'engine_info' => $ver,
         'repo' => cfg()['github_repo'] ?? '', 'asset' => cfg()['asset_name'] ?? '',
-        'private_repo_token' => (string)(cfg()['github_token'] ?? '') !== '',
-        'writable' => ['root' => is_writable($root), 'data' => is_writable(DATA)],
+        'ready' => engine_installed() && runtime_ready(),
+        'checks' => [
+            'bin_writable' => is_dir(BIN) ? is_writable(BIN) : is_writable($root),
+            'data_writable' => is_writable(DATA),
+            'curl' => function_exists('curl_init'), 'zlib' => function_exists('inflate_init'),
+            'shell' => function_exists('proc_open') && function_exists('shell_exec'),
+        ],
         'busy' => any_running(),
         'password_in_config' => password_is_managed_by_config(),
     ], JSON_UNESCAPED_UNICODE); break;
 
 case 'latest':
-    echo json_encode(release_info()); break;
+    try { $r = release_lookup(true); } catch (Throwable $t) { fail($t->getMessage(), 502); }
+    echo json_encode($r); break;
 
-case 'install':
+case 'comp_step':
     if (!$post) { fail('POST requis.', 405); }
     if (any_running()) { fail('Une tâche est déjà en cours.', 409); }
-    $rel = release_info();
-    $id = bin2hex(random_bytes(8));
-    $dir = job_dir($id); mkdir($dir, 0700, true);
-    file_put_contents("$dir/status.json", json_encode(['state' => 'running', 'message' => 'Démarrage…']));
-    $tok = (string)(cfg()['github_token'] ?? '');
-    if ($tok !== '') { file_put_contents("$dir/token", $tok); chmod("$dir/token", 0600); }
-    $url = $tok !== '' ? $rel['api_url'] : $rel['url'];
-    spawn_raw('sh ' . escapeshellarg(realpath(__DIR__ . '/../scripts/install_components.sh')) . ' ' . escapeshellarg($dir)
-        . ' ' . escapeshellarg((string)realpath(__DIR__ . '/..')) . ' ' . escapeshellarg($url) . ' ' . escapeshellarg($rel['sha256'])
-        . ' ' . escapeshellarg($rel['tag']), $dir);
-    echo json_encode(['job' => $id]); break;
+    try { echo json_encode(component_step((string)($in['id'] ?? '')), JSON_UNESCAPED_UNICODE); }
+    catch (Throwable $t) { fail($t->getMessage(), 500); }
+    break;
 
 case 'password':
     if (!$post) { fail('POST requis.', 405); }

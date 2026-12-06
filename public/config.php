@@ -12,7 +12,7 @@ return [
     'password_hash' => '',
     // Dépôt GitHub d'où l'interface télécharge le binaire autonome (dernière release, fichier asset_name).
     'github_repo' => 'TOSanthony/PS3-to-PS5-Recompiler-Studio',
-    'asset_name'  => 'ps3web-engine-linux-x86_64.tar.gz',
+    'asset_name'  => 'ps3web-engine-linux-x86_64',
     // Seulement si le dépôt est privé : jeton GitHub en lecture seule (Contents/Releases). Reste sur le NAS.
     'github_token' => '',
     'github_api'   => 'https://api.github.com',

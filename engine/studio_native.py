@@ -2,6 +2,7 @@
 from functools import lru_cache
 import hashlib
 import json
+import os
 import mmap
 from pathlib import Path
 import re
@@ -12,7 +13,9 @@ from tempfile import NamedTemporaryFile
 
 from backend.pack_update import ARCHIVE, BINARY_MANIFEST, DATA_ONLY
 
-ASSETS = Path(__file__).with_name("assets") / "native"
+ASSETS = Path(__file__).with_name("assets") / "native"          # runtime.json (embarqué)
+# Fichiers lourds (runtime.elf, libc.prx, spu-llvm-emitter.elf) : dossier externe bin/ à côté du PHP
+NATIVE = Path(os.environ["RECOMPILER_NATIVE"]) if os.environ.get("RECOMPILER_NATIVE") else ASSETS
 NATIVE_NAME = "eboot.bin"
 SELF_MAGIC = b"\x4f\x15\x3d\x1d"
 LIBC_SHA256 = "e6ff45d16adf687855cc3b33b0c8a4132b6504360b221e0a34c7e99fb3ba0036"
@@ -72,7 +75,7 @@ PRIOR_PACKAGED_CORES = {
 def stage_libc(destination):
     module = destination / "sce_module/libc.prx"
     module.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(ASSETS / "libc.prx", module)
+    shutil.copyfile(NATIVE / "libc.prx", module)
     with module.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != LIBC_SHA256:
             raise ValueError("SHA-256: sce_module/libc.prx")
@@ -85,7 +88,7 @@ def require_launcher_file(path):
 
 
 def stage_spu_emitter(destination, runtime=None):
-    helper = ASSETS / SPU_EMITTER
+    helper = NATIVE / SPU_EMITTER
     companion = runtime.parent / SPU_EMITTER if runtime else None
     if companion is not None and companion.is_file():
         if companion.is_symlink() or companion.is_junction():
@@ -93,7 +96,7 @@ def stage_spu_emitter(destination, runtime=None):
         helper = companion
     target = destination / SPU_EMITTER
     shutil.copyfile(helper, target)
-    if helper == ASSETS / SPU_EMITTER:
+    if helper == NATIVE / SPU_EMITTER:
         expected = json.loads((ASSETS / "runtime.json").read_bytes())["spu_emitter_sha256"]
         with target.open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
@@ -145,7 +148,7 @@ def slot(binary, mapped_address=None):
 
 @lru_cache(maxsize=1)
 def template():
-    source = ASSETS / "runtime.elf"
+    source = NATIVE / "runtime.elf"
     if not source.is_file():
         raise ValueError("Runtime PS5 mancante nell’EXE di Studio.")
     metadata = json.loads((ASSETS / "runtime.json").read_bytes())

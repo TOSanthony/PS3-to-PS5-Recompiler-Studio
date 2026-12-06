@@ -7,7 +7,6 @@ Commandes (sortie JSON sur stdout) :
   fw-status                     état du firmware PS3 4.93 en cache
   fw-download JOBDIR            télécharge et extrait le firmware (écrit status.json)
   run JOBDIR                    exécute JOBDIR/job.json, écrit status.json et log.txt
-  restore EXE                   extrait le runtime PS5 de la release officielle Recompiler-Studio.exe
   audio-decode IN OUT.wav       (interne) convertit un audio en WAV 48 kHz stéréo
   version                       affiche la version du moteur
 """
@@ -220,9 +219,6 @@ def main(argv):
             return cmd_fw_download(*args)
         elif command == "run":
             return run_job(*args)
-        elif command == "restore":
-            import restore_linux
-            restore_linux.restore(Path(args[0]))
         elif command == "audio-decode":
             import studio_audio_decode
             studio_audio_decode.decode(*args)

@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-const ENGINE = __DIR__ . '/../engine';
 const DATA = __DIR__ . '/../data';
+const BIN = __DIR__ . '/../bin';
 
 function cfg(): array {
     static $c = null;
@@ -10,21 +10,25 @@ function cfg(): array {
     return $c;
 }
 
-function python(): string {
-    $p = realpath(__DIR__ . '/../.venv/bin/python');
-    if (!$p) { fail('Moteur non installé : ouvre « Paramètres → Composants » et clique sur Installer (ou lance setup.sh).', 503); }
-    return $p;
+function engine_path(): string { return BIN . '/ps3web-engine'; }
+
+function engine_installed(): bool { return is_file(engine_path()) && is_executable(engine_path()); }
+
+function runtime_ready(): bool {
+    foreach (['runtime.elf', 'libc.prx', 'spu-llvm-emitter.elf'] as $f) { if (!is_file(BIN . "/$f")) { return false; } }
+    return true;
 }
 
-/** Commande du moteur : binaire autonome (engine-dist) s'il existe, sinon Python + sources (engine/). */
-function engine_argv(): array {
-    $bin = __DIR__ . '/../engine-dist/ps3web-engine/ps3web-engine';
-    if (is_file($bin) && is_executable($bin)) { return [realpath($bin)]; }
-    return [python(), '-B', ENGINE . '/web_api.py'];
+/** Variables d'environnement du moteur : runtime dans bin/, données dans data/state, fichiers temporaires dans data/tmp. */
+function engine_env(): array {
+    $d = (string)realpath(DATA);
+    @mkdir("$d/state", 0700, true); @mkdir("$d/tmp", 0700, true);
+    return ['RECOMPILER_NATIVE' => (string)realpath(BIN), 'RECOMPILER_DATA' => "$d/state", 'RECOMPILER_LANG' => cfg()['lang'] ?? 'fr-FR',
+            'HOME' => $d, 'TMPDIR' => "$d/tmp", 'PATH' => '/usr/bin:/bin'];
 }
 
 function engine_cmd(array $args): string {
-    $cmd = implode(' ', array_map('escapeshellarg', engine_argv()));
+    $cmd = escapeshellarg((string)realpath(engine_path()));
     foreach ($args as $a) { $cmd .= ' ' . escapeshellarg((string)$a); }
     return $cmd;
 }
@@ -42,6 +46,20 @@ function start_session(): void {
             'secure' => !empty($_SERVER['HTTPS'])]);
         session_start();
     }
+}
+
+function is_private_ip(string $ip): bool {
+    if ($ip === '::1' || $ip === '127.0.0.1') { return true; }
+    return (bool)filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+        && !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+}
+
+/** Vrai si la requête semble passer par un reverse proxy (l'IP vue par PHP ne serait alors pas celle du client). */
+function behind_proxy(): bool {
+    foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'HTTP_FORWARDED', 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_HOST'] as $h) {
+        if (!empty($_SERVER[$h])) { return true; }
+    }
+    return false;
 }
 
 function client_ip(): string { return (string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'); }
@@ -137,17 +155,9 @@ function allowed_path(string $path, bool $dir = true): string {
     fail('Chemin hors des dossiers autorisés.', 403);
 }
 
-function engine_installed(): bool {
-    $bin = __DIR__ . '/../engine-dist/ps3web-engine/ps3web-engine';
-    return (is_file($bin) && is_executable($bin)) || (bool)realpath(__DIR__ . '/../.venv/bin/python');
-}
-
 function run_py(array $args, int $timeout = 120, bool $soft = false): ?array {
-    $cmd = engine_cmd($args);
-    $env = ['RECOMPILER_DATA' => realpath(DATA) . '/state', 'RECOMPILER_LANG' => cfg()['lang'] ?? 'fr-FR',
-            'HOME' => realpath(DATA), 'PATH' => '/usr/bin:/bin'];
-    @mkdir($env['RECOMPILER_DATA'], 0700, true);
-    $p = proc_open('timeout ' . (int)$timeout . ' ' . $cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, ENGINE, $env);
+    if (!engine_installed()) { if ($soft) { return null; } fail('Moteur non installé : ouvre « Paramètres » et télécharge-le.', 503); }
+    $p = proc_open('timeout ' . (int)$timeout . ' ' . engine_cmd($args), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, (string)realpath(DATA), engine_env());
     if (!is_resource($p)) { if ($soft) { return null; } fail('Impossible de lancer le moteur.', 500); }
     $out = stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]);
     fclose($pipes[1]); fclose($pipes[2]); proc_close($p);
@@ -180,71 +190,11 @@ function any_running(): bool {
     return false;
 }
 
+/** Lance le moteur en arrière-plan ; le PID est mémorisé dans $dir/pid. */
 function spawn(array $args, string $dir): void {
-    $cmd = 'cd ' . escapeshellarg(ENGINE) . ' && RECOMPILER_DATA=' . escapeshellarg(realpath(DATA) . '/state')
-        . ' RECOMPILER_LANG=' . escapeshellarg(cfg()['lang'] ?? 'fr-FR') . ' HOME=' . escapeshellarg(realpath(DATA))
-        . ' nohup ' . engine_cmd($args);
-    $cmd .= ' > ' . escapeshellarg("$dir/stdout.txt") . ' 2>&1 & echo $!';
-    $pid = (int)trim((string)shell_exec($cmd));
-    file_put_contents("$dir/pid", (string)$pid);
-}
-
-
-/** Lance une commande shell en arrière-plan ; mémorise le PID dans $dir/pid. */
-function spawn_raw(string $cmd, string $dir): void {
-    $full = 'cd ' . escapeshellarg((string)realpath(DATA)) . ' && HOME=' . escapeshellarg((string)realpath(DATA))
-        . ' nohup ' . $cmd . ' > ' . escapeshellarg("$dir/stdout.txt") . ' 2>&1 & echo $!';
-    file_put_contents("$dir/pid", (string)(int)trim((string)shell_exec($full)));
-}
-
-function http_get(string $url, array $headers = []): string {
-    if (!preg_match('#^https?://#i', $url)) { throw new RuntimeException('URL invalide.'); }
-    $headers[] = 'User-Agent: ps3web-installer';
-    if (function_exists('curl_init')) {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 25,
-            CURLOPT_HTTPHEADER => $headers, CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS]);
-        $body = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE); $err = curl_error($ch); curl_close($ch);
-        if ($body === false) { throw new RuntimeException("Connexion à GitHub impossible : $err"); }
-        if ($code >= 400) { throw new RuntimeException("GitHub a répondu HTTP $code" . ($code === 404 ? ' (aucune release publiée, ou dépôt privé sans jeton)' : '')); }
-        return (string)$body;
-    }
-    $ctx = stream_context_create(['http' => ['header' => implode("\r\n", $headers), 'timeout' => 25, 'ignore_errors' => true]]);
-    $body = @file_get_contents($url, false, $ctx);
-    if ($body === false) { throw new RuntimeException('Connexion à GitHub impossible.'); }
-    $status = (int)(preg_match('#HTTP/\S+ (\d+)#', $http_response_header[0] ?? '', $m) ? $m[1] : 0);
-    if ($status >= 400) { throw new RuntimeException("GitHub a répondu HTTP $status"); }
-    return $body;
-}
-
-/** Dernière release du dépôt configuré : tag, URL de l'asset, empreinte SHA-256 (champ digest ou fichier .sha256). */
-function release_info(): array {
-    $repo = (string)(cfg()['github_repo'] ?? '');
-    if (!preg_match('#^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$#', $repo)) { fail('github_repo invalide dans config.php.', 500); }
-    $api = rtrim((string)(cfg()['github_api'] ?? 'https://api.github.com'), '/');
-    $tok = (string)(cfg()['github_token'] ?? '');
-    $h = ['Accept: application/vnd.github+json'];
-    if ($tok !== '') { $h[] = 'Authorization: Bearer ' . $tok; }
-    try {
-        $rel = json_decode(http_get("$api/repos/$repo/releases/latest", $h), true);
-    } catch (Throwable $t) { fail($t->getMessage(), 502); }
-    if (!is_array($rel) || empty($rel['tag_name'])) { fail('Réponse GitHub invalide.', 502); }
-    $name = (string)(cfg()['asset_name'] ?? '');
-    $asset = null; $sumAsset = null;
-    foreach ($rel['assets'] ?? [] as $a) {
-        if (($a['name'] ?? '') === $name) { $asset = $a; }
-        if (($a['name'] ?? '') === $name . '.sha256') { $sumAsset = $a; }
-    }
-    if (!$asset) { fail("La release {$rel['tag_name']} ne contient pas le fichier $name.", 404); }
-    $sha = '';
-    if (!empty($asset['digest']) && preg_match('/^sha256:([0-9a-f]{64})$/', (string)$asset['digest'], $m)) { $sha = $m[1]; }
-    if ($sha === '' && $sumAsset) {
-        $u = $tok !== '' ? ($sumAsset['url'] ?? '') : ($sumAsset['browser_download_url'] ?? '');
-        try { $txt = http_get((string)$u, $tok !== '' ? ['Authorization: Bearer ' . $tok, 'Accept: application/octet-stream'] : []); } catch (Throwable $t) { $txt = ''; }
-        if (preg_match('/\b([0-9a-f]{64})\b/i', $txt, $m)) { $sha = strtolower($m[1]); }
-    }
-    if ($sha === '') { fail("Empreinte SHA-256 introuvable pour $name : joins un fichier $name.sha256 à la release (installation refusée sans vérification).", 422); }
-    return ['tag' => (string)$rel['tag_name'], 'name' => $name, 'size' => (int)($asset['size'] ?? 0),
-            'url' => (string)($asset['browser_download_url'] ?? ''), 'api_url' => (string)($asset['url'] ?? ''), 'sha256' => $sha,
-            'published' => (string)($rel['published_at'] ?? '')];
+    $env = '';
+    foreach (engine_env() as $k => $v) { $env .= $k . '=' . escapeshellarg($v) . ' '; }
+    $cmd = 'cd ' . escapeshellarg((string)realpath(DATA)) . ' && env ' . $env . 'nohup ' . engine_cmd($args)
+        . ' > ' . escapeshellarg("$dir/stdout.txt") . ' 2>&1 & echo $!';
+    file_put_contents("$dir/pid", (string)(int)trim((string)shell_exec($cmd)));
 }

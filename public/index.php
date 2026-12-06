@@ -16,7 +16,7 @@ header h1{font-size:18px;margin:0;flex:1}main{max-width:980px;margin:0 auto;padd
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
 h2{font-size:16px;margin:0 0 10px}button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}
 button.sec{background:#26324f}button:disabled{opacity:.5;cursor:not-allowed}
-input[type=text],input[type=number],select{width:100%;background:#0f1420;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
+input[type=text],input[type=number],input[type=password],select{width:100%;background:#0f1420;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
 label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .game{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
 .game img{width:64px;height:36px;object-fit:cover;border-radius:6px;background:#0f1420}.game .t{flex:1 1 180px;min-width:0}
@@ -27,19 +27,19 @@ details{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:
 pre{background:#0b0f19;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:300px;overflow:auto;white-space:pre-wrap;font-size:12.5px}
 .tabs{display:flex;gap:6px;margin:8px 0}.tabs button{background:#26324f}.tabs button.on{background:var(--acc)}
 .msg{padding:8px 10px;border-radius:8px;margin:8px 0;background:#26324f}.msg.err{background:#4a2330;color:#ffd0d0}.msg.ok{background:#173d2b}
-.hidden{display:none}a{color:#8fb0ff}
+.hidden{display:none}.bar{height:8px;background:#0f1420;border:1px solid var(--line);border-radius:99px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}a{color:#8fb0ff}
 </style>
 </head>
 <body>
 <header><h1>PS3 → PS5 Recompiler <small style="color:var(--mut);font-weight:400">· version Synology</small></h1>
 <a href="logout.php">Déconnexion</a></header>
 <main>
-<div class="card" id="setCard"><details id="setDet"><summary style="font-size:16px">⚙ Paramètres : composants et sécurité</summary>
-<h2 style="margin-top:12px">Composants installés à côté du PHP</h2>
+<div class="card" id="setCard"><details id="setDet"><summary style="font-size:16px">⚙ Paramètres : fichiers binaires et sécurité</summary>
+<h2 style="margin-top:12px">Fichiers binaires requis <small style="color:var(--mut);font-weight:400">(dossier <code>bin/</code> à côté du PHP)</small></h2>
+<div id="checks"></div>
 <div id="comp">Vérification…</div>
-<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button id="latestBtn" class="sec">Vérifier la dernière version</button><button id="installBtn">Installer / mettre à jour depuis GitHub</button></div>
+<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button id="latestBtn" class="sec">Vérifier les mises à jour</button><button id="allBtn">Tout télécharger</button></div>
 <div id="latestInfo" class="hint"></div>
-<div id="instBox" class="hidden"><div class="msg" id="instMsg"></div><pre id="instLog"></pre></div>
 <h2 style="margin-top:16px">Mot de passe</h2>
 <div id="pwBlock"><div class="row"><div><label>Mot de passe actuel</label><input type="password" id="pwCur" autocomplete="current-password"></div>
 <div><label>Nouveau (10 caractères min.)</label><input type="password" id="pwNew" autocomplete="new-password"></div>
@@ -206,38 +206,64 @@ $('go').onclick = async () => {
 };
 
 
-const dot = ok => ok ? '<span class="badge ok">OK</span>' : '<span class="badge" style="background:#4a2330;color:#ffb0b0">manquant</span>';
-let COMP = null;
-async function loadComponents() {
+const fmt = n => n >= 1048576 ? (n/1048576).toFixed(1)+' Mo' : (n/1024).toFixed(0)+' Ko';
+let COMP = null, DL = false;
+const badge = (ok, txt) => '<span class="badge '+(ok?'ok':'')+'" style="'+(ok?'':'background:#4a2330;color:#ffb0b0')+'">'+txt+'</span>';
+async function loadComponents(info) {
   try {
-    const c = COMP = await api('components');
-    const rt = c.runtime, ready = c.engine.installed && rt['runtime.elf'] && rt['libc.prx'] && rt['spu-llvm-emitter.elf'];
-    let h = '<table style="width:100%;border-collapse:collapse">';
-    const row = (a,b) => h += '<tr><td style="padding:4px 8px 4px 0;color:var(--mut)">'+a+'</td><td>'+b+'</td></tr>';
-    row('Moteur (binaire autonome)', dot(c.engine.installed) + (c.engine.info ? ' <small>'+esc(c.engine.info.engine||'')+'</small>' : ''));
-    row('Runtime PS5 (runtime.elf)', dot(rt['runtime.elf'])); row('libc.prx', dot(rt['libc.prx'])); row('Émetteur SPU LLVM', dot(rt['spu-llvm-emitter.elf']));
-    row('Dernière installation', c.installed ? esc(c.installed.tag)+' · '+esc(c.installed.time) : '—');
-    row('Source', esc(c.repo)+' / '+esc(c.asset)+(c.private_repo_token?' (jeton privé configuré)':''));
-    h += '</table>';
-    if (!c.writable.root) h += '<div class="msg err">Le dossier du site n\'est pas inscriptible par l\'utilisateur PHP : l\'installation échouera (voir README, étape droits).</div>';
-    if (!c.writable.data) h += '<div class="msg err">Le dossier data/ n\'est pas inscriptible.</div>';
-    $('comp').innerHTML = h; $('installBtn').disabled = c.busy;
+    const c = COMP = await api('components', undefined, info ? '&info=1' : '');
+    let h = '';
+    const k = c.checks;
+    if (!k.bin_writable) h += '<div class="msg err">Le dossier du site n\'est pas inscriptible par l\'utilisateur PHP : impossible de créer <code>bin/</code>. Dans File Station, donne les droits de lecture/écriture au compte <b>http</b> sur le dossier du site.</div>';
+    if (!k.data_writable) h += '<div class="msg err">Le dossier <code>data/</code> n\'est pas inscriptible par l\'utilisateur PHP.</div>';
+    if (!k.curl) h += '<div class="msg">Extension PHP <b>curl</b> absente : téléchargement via le mode de secours (plus lent). Active-la dans Web Station.</div>';
+    if (!k.zlib) h += '<div class="msg err">Extension PHP <b>zlib</b> absente : l\'extraction du runtime est impossible.</div>';
+    if (!k.shell) h += '<div class="msg err">Les fonctions <b>proc_open</b>/<b>shell_exec</b> sont désactivées : le moteur ne pourra pas être lancé.</div>';
+    $('checks').innerHTML = h;
+    let t = '';
+    c.components.forEach(r => {
+      let st = r.installed ? badge(true, r.update ? 'mise à jour dispo ('+esc(r.latest)+')' : 'installé'+(r.tag?' · '+esc(r.tag):'')) : badge(false, 'manquant');
+      const label = r.installed ? (r.update ? 'Mettre à jour' : 'Retélécharger') : 'Télécharger';
+      t += '<div class="game" style="align-items:flex-start"><div class="t"><b>'+esc(r.label)+'</b><small>bin/'+esc(r.file)+(r.size?' · '+fmt(r.size):'')+'</small>'
+        + '<div class="hint">'+esc(r.desc)+'</div><div class="bar hidden" id="bar_'+r.id+'"><i></i></div><div class="hint" id="msg_'+r.id+'"></div></div>'
+        + st+'<button data-comp="'+r.id+'" class="'+(r.installed && !r.update?'sec':'')+'">'+label+'</button></div>';
+    });
+    if (c.engine_info && c.engine_info.engine) t += '<div class="hint">Moteur : '+esc(c.engine_info.engine)+'</div>';
+    $('comp').innerHTML = t;
+    document.querySelectorAll('[data-comp]').forEach(b => b.onclick = () => installComp(b.dataset.comp));
+    document.querySelectorAll('[data-comp]').forEach(b => b.disabled = DL || c.busy);
+    $('allBtn').disabled = DL || c.busy || c.components.every(r => r.installed);
     $('pwBlock').classList.toggle('hidden', c.password_in_config);
-    if (!ready) { $('setDet').open = true; if (!c.engine.installed) $('scanBtn').disabled = true; }
+    if (!c.ready) $('setDet').open = true;
+    $('scanBtn').disabled = !c.ready;
+    if (c.ready && !window.FWLOADED) { window.FWLOADED = true; loadFw(); }
     return c;
   } catch(e) { $('comp').innerHTML = '<span class="msg err">'+esc(e.message)+'</span>'; }
 }
+async function installComp(id) {
+  const bar = $('bar_'+id), msg = $('msg_'+id); if (!bar) return;
+  DL = true; document.querySelectorAll('[data-comp],#allBtn').forEach(b => b.disabled = true);
+  bar.classList.remove('hidden'); const fill = bar.firstElementChild; fill.style.width = '0%'; msg.textContent = 'Démarrage…';
+  let fails = 0, ok = false;
+  while (true) {
+    try {
+      const r = await api('comp_step', {id});
+      fails = 0;
+      if (r.state === 'downloading') { const p = Math.floor(r.done / r.total * 100); fill.style.width = p+'%'; msg.textContent = r.message+' : '+fmt(r.done)+' / '+fmt(r.total)+' ('+p+' %)'; }
+      else if (r.state === 'busy') { await new Promise(s => setTimeout(s, 1500)); }
+      else if (r.state === 'installed') { fill.style.width = '100%'; msg.textContent = r.message; ok = true; break; }
+    } catch(e) { if (++fails >= 3) { msg.textContent = e.message; msg.style.color = 'var(--err)'; break; } await new Promise(s => setTimeout(s, 2000)); }
+  }
+  DL = false; await loadComponents(false); return ok;
+}
+$('allBtn').onclick = async () => {
+  for (const r of (COMP ? COMP.components : [])) { if (!r.installed) { if (!await installComp(r.id)) break; } }
+  loadFw();
+};
 $('latestBtn').onclick = async () => {
   $('latestInfo').textContent = 'Interrogation de GitHub…';
-  try { const r = await api('latest'); $('latestInfo').textContent = 'Dernière version : '+r.tag+' · '+(r.size/1048576).toFixed(1)+' Mo · SHA-256 '+r.sha256.slice(0,12)+'…'; }
+  try { const r = await api('latest'); $('latestInfo').textContent = 'Dernière release du moteur : '+r.tag+' · '+fmt(r.size)+' · SHA-256 '+r.sha256.slice(0,12)+'…'; await loadComponents(true); }
   catch(e) { $('latestInfo').textContent = e.message; }
-};
-$('installBtn').onclick = async () => {
-  $('installBtn').disabled = true; $('instBox').classList.remove('hidden'); $('instMsg').textContent = 'Démarrage…'; $('instMsg').className='msg'; $('instLog').textContent='';
-  try {
-    const {job} = await api('install', {});
-    pollJob(job, st => { loadComponents(); loadFw(); if (st.state==='done') $('scanBtn').disabled = false; }, {msg:$('instMsg'), log:$('instLog')});
-  } catch(e) { $('instMsg').textContent = e.message; $('instMsg').className='msg err'; $('installBtn').disabled = false; }
 };
 $('pwBtn').onclick = async () => {
   $('pwMsg').textContent = '…';
@@ -247,6 +273,6 @@ $('pwBtn').onclick = async () => {
   } catch(e) { $('pwMsg').textContent = e.message; }
 };
 api('roots').then(r => $('roots').textContent = 'Dossiers : ' + r.roots.join(', ')).catch(()=>{});
-loadComponents().then(c => { if (c && c.engine.installed) loadFw(); });
+loadComponents(true);
 </script>
 </body></html>

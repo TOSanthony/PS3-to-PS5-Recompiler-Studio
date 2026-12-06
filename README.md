@@ -5,37 +5,29 @@ Port Linux + interface PHP de [PS3-TO-PS5-RECOMPILER-STUDIO](https://github.com/
 pour l'environnement homebrew PS5 : `eboot.bin`, profils RPCS3, `sce_sys`, images, son.
 Tu fournis tes propres dumps ; le firmware PS3 4.93 est téléchargé chez Sony par l'outil.
 
-## Téléchargement
-Le binaire autonome (Python + dépendances, Linux x86_64, glibc >= 2.28) est publié dans les
-[Releases](https://github.com/TOSanthony/PS3-to-PS5-Recompiler-Studio/releases) :
-`ps3web-engine-linux-x86_64.tar.gz` (≈ 62 Mo). Place-le à côté de `setup.sh` avant de lancer l'installation.
-Il ne contient ni le runtime PS5 ni aucun jeu : `setup.sh` récupère le runtime depuis la release officielle de Michele Media
-et vérifie ses empreintes SHA-256.
+## Installation (100 % PHP : aucun script à lancer)
+1. Copie le dépôt sur le NAS (ex. `/volume1/web/ps3web`) : zip GitHub ou `git clone`.
+2. Web Station : crée un portail dont la **racine est le dossier `public/`** (PHP 7.4+ ; extensions `curl` et `zlib` ; fonctions `proc_open` et `shell_exec` autorisées).
+3. Dans File Station, donne les droits de lecture/écriture au compte **http** sur le dossier du site (pour que PHP crée `bin/` et `data/`)
+   et sur tes dossiers de jeux. Édite `public/config.php` : `roots` = tes dossiers de jeux.
+4. Ouvre le site **depuis ton réseau local** (adresse IP du NAS) : la page *Première configuration* te fait créer le mot de passe.
+5. **⚙ Paramètres** liste les 4 fichiers binaires requis, chacun avec son bouton **Télécharger** (ou « Tout télécharger ») :
+   | Fichier dans `bin/` | Source |
+   | --- | --- |
+   | `ps3web-engine` | dernière release de ce dépôt (`github_repo` / `asset_name` dans `config.php`) |
+   | `runtime.elf`, `libc.prx`, `spu-llvm-emitter.elf` | extraits en PHP de la release officielle de Michele Media (`Recompiler-Studio.exe`, téléchargée une fois par morceaux) |
 
-## Installation (sans ligne de commande Python)
-1. Copie le dépôt sur le NAS (ex. `/volume1/web/ps3web`) : `git clone` ou zip GitHub.
-2. Web Station : portail/hôte virtuel dont la racine est `ps3web/public` (PHP 7.4+, `proc_open` et `shell_exec` actifs, extension curl conseillée).
-3. Droits : l'utilisateur PHP (souvent `http`) doit **écrire dans `ps3web/`** (pour créer `engine-dist/` et `data/`) et dans tes dossiers de jeux.
-   Ex. `sudo chown -R http:http /volume1/web/ps3web`.
-4. Édite `public/config.php` : `roots` = tes dossiers de jeux.
-5. Ouvre le site : la page **Première configuration** te demande de créer le mot de passe. Il faut saisir le code stocké dans
-   `data/setup-code.txt` (créé automatiquement, supprimé ensuite ; en SSH : `cat /volume1/web/ps3web/data/setup-code.txt`).
-6. **⚙ Paramètres → Installer / mettre à jour depuis GitHub** : télécharge le binaire autonome de la dernière release du dépôt
-   (`github_repo` dans `config.php`), vérifie son SHA-256, l'installe dans `engine-dist/`, puis récupère le runtime PS5 depuis la
-   release officielle de Michele Media (empreintes vérifiées). Rien d'autre à installer : ni Python, ni Docker.
+   Les téléchargements se font par tranches de 16 Mo avec reprise, chaque fichier est vérifié par SHA-256 et rejeté s'il diffère.
+   La release de ce dépôt doit contenir `ps3web-engine-linux-x86_64` (GitHub fournit son empreinte, sinon joins `ps3web-engine-linux-x86_64.sha256`).
+   Dépôt privé : renseigne `github_token` (lecture seule) dans `config.php`.
 
-La release doit contenir `ps3web-engine-linux-x86_64.tar.gz` ; GitHub fournit son empreinte automatiquement, sinon joins un fichier
-`ps3web-engine-linux-x86_64.tar.gz.sha256`. Sans empreinte, l'installation est refusée. Dépôt privé : renseigne `github_token` (lecture seule).
-
-**Alternatives en SSH** : `sh setup.sh` (installe depuis un `.tar.gz` placé à côté, ou crée un venv Python >= 3.13 en mode sources ;
-il affiche aussi le code de première configuration). Reconstruire le binaire : `sh build_engine.sh`.
+Binaire du moteur : il est reconstruit avec `tools/build_engine.sh` (mainteneur uniquement ; nécessite uv).
 
 ## Utilisation
 Ouvre le site → « Rechercher les dumps » → « Configurer » → « Préparer le jeu ». Le journal s'affiche en direct.
-Le mot de passe est obligatoire (créé au premier démarrage, hashé dans `data/auth.json`, 5 essais puis blocage de 5 minutes par IP). Il se change dans ⚙ Paramètres.
+Le mot de passe est obligatoire : créé au premier démarrage (uniquement depuis le réseau local, hors reverse proxy), hashé dans `data/auth.json`, 5 essais puis blocage de 5 minutes par IP. Il se change dans ⚙ Paramètres.
 
-En SSH, sans PHP : `RECOMPILER_DATA=data/state .venv/bin/python engine/web_api.py scan /volume1/games`,
-ou `run JOBDIR` avec un `job.json` (voir `public/api.php`).
+Le moteur est aussi utilisable seul : `RECOMPILER_NATIVE=bin bin/ps3web-engine scan /volume1/games` (voir `engine/web_api.py`).
 
 ## Ce qui est modifié par rapport à l'original
 Voir `engine/PATCHES.md`. Non repris : import de PKG (updates/DLC), vérification IRD/ISO, base de compatibilité RPCS3,

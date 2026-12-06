@@ -1,13 +1,8 @@
-.venv/
-.uv/
-.restore-venv/
-__pycache__/
+# Générés / binaires (téléchargés depuis Paramètres, jamais commités)
+bin/
 data/*
 !data/.gitkeep
-engine/assets/native/runtime.elf
-engine/assets/native/libc.prx
-engine/assets/native/spu-llvm-emitter.elf
+bin-release/
+.build/
+__pycache__/
 public/config.local.php
-engine-dist/
-ps3web-engine-linux-x86_64*.tar.gz
-engine-dist.old/

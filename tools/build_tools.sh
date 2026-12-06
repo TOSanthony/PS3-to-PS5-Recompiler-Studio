@@ -1,10 +1,10 @@
 #!/bin/sh
 # Recompile bin/studio-eboot et bin/studio-atrac9 depuis les sources C++ (nécessite g++ >= 11 et le runtime restauré).
 set -eu
-cd "$(dirname "$0")"
-PY=${PYTHON:-../.venv/bin/python}
+cd "$(dirname "$0")/../engine"
+PY=${PYTHON:-python3}
 mkdir -p build bin
-RECOMPILER_DATA=/tmp/recompiler-build "$PY" -B -I - <<'PYEOF'
+RECOMPILER_NATIVE=${RECOMPILER_NATIVE:-../bin} RECOMPILER_DATA=/tmp/recompiler-build "$PY" -B -I - <<'PYEOF'
 import hashlib, sys
 sys.path.insert(0, ".")
 from studio_native import template
