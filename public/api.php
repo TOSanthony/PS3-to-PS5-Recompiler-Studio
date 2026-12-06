@@ -58,12 +58,12 @@ case 'start':
     }
     foreach (['title', 'ppsa', 'display', 'spu_mode'] as $k) { if (isset($in[$k])) { $spec[$k] = (string)$in[$k]; } }
     if (isset($spec['ppsa']) && $spec['ppsa'] !== '' && !preg_match('/^PPSA[0-9]{5}$/', $spec['ppsa'])) { fail('PPSA invalide (ex. PPSA97117).'); }
-    $spec['flags'] = is_array($in['flags'] ?? null) ? array_map('boolval', $in['flags']) : [];
+    $spec['flags'] = (object)(is_array($in['flags'] ?? null) ? array_map('boolval', $in['flags']) : []);
     foreach (['settings', 'settings_pro'] as $k) {
-        if (isset($in[$k]) && is_array($in[$k])) { $spec[$k] = $in[$k]; }
+        if (isset($in[$k]) && is_array($in[$k])) { $spec[$k] = (object)$in[$k]; }
     }
     foreach (['icon0', 'pic0', 'pic1', 'snd0'] as $k) {
-        if (!empty($in['art'][$k])) { $spec['art'][$k] = allowed_path((string)$in['art'][$k], false); }
+        if (!empty($in['art'][$k])) { $spec['art'] = (object)array_merge((array)($spec['art'] ?? []), [$k => allowed_path((string)$in['art'][$k], false)]); }
     }
     $id = bin2hex(random_bytes(8));
     $dir = job_dir($id); mkdir($dir, 0700, true);

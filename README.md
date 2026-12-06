@@ -6,14 +6,21 @@ pour l'environnement homebrew PS5 : `eboot.bin`, profils RPCS3, `sce_sys`, image
 Tu fournis tes propres dumps ; le firmware PS3 4.93 est téléchargé chez Sony par l'outil.
 
 ## Installation (SSH sur le Syno)
-1. Dézippe ce dossier, par ex. dans `/volume1/web/ps3web`.
-2. `cd /volume1/web/ps3web && sh setup.sh`
-   (crée un venv avec ton Python >= 3.13 (sinon uv), installe les dépendances télécharge la release officielle de 125 Mo
-   pour en extraire `runtime.elf`, `libc.prx` et `spu-llvm-emitter.elf`, vérifie les SHA-256).
+**Mode recommandé : binaire autonome (aucun Python requis)**
+1. Dézippe ce dossier, par ex. dans `/volume1/web/ps3web`, et place à côté de `setup.sh` le fichier
+   `ps3web-engine-linux-x86_64.tar.gz` (Python + dépendances compilés, Linux x86_64, glibc >= 2.28).
+2. `cd /volume1/web/ps3web && sh setup.sh` : extrait le binaire, télécharge la release officielle (125 Mo)
+   pour en extraire `runtime.elf`, `libc.prx` et `spu-llvm-emitter.elf` (SHA-256 vérifiés).
+   Le binaire a besoin de `libstdc++.so.6` et `libz.so.1` du système (présents sur DSM 7.2).
+
+**Mode sources** (sans le tar.gz) : `setup.sh` crée un venv avec ton Python >= 3.13 (ex. 3.14 ; sinon uv).
+
+Ensuite, dans les deux modes :
 3. Édite `public/config.php` : `roots` = tes dossiers de jeux ; mot de passe facultatif.
-4. Web Station : crée un portail/hôte virtuel dont la racine est `ps3web/public` (profil PHP 7.4+ ou 8.x ;
-   `proc_open` et `shell_exec` ne doivent pas être désactivés).
-5. Droits : l'utilisateur PHP (souvent `http`) doit lire le dossier, **écrire dans `data/`** et **écrire dans tes dossiers de jeux**.
+4. Web Station : portail/hôte virtuel dont la racine est `ps3web/public` (PHP 7.4+ ; `proc_open` et `shell_exec` actifs).
+5. Droits : l'utilisateur PHP (souvent `http`) doit lire le dossier, **écrire dans `data/`** et **dans tes dossiers de jeux**.
+
+Reconstruire le binaire : `sh build_engine.sh` (nécessite uv, accès GitHub/PyPI).
 
 ## Utilisation
 Ouvre le site → « Rechercher les dumps » → « Configurer » → « Préparer le jeu ». Le journal s'affiche en direct.

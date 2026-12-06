@@ -7,6 +7,9 @@ Commandes (sortie JSON sur stdout) :
   fw-status                     état du firmware PS3 4.93 en cache
   fw-download JOBDIR            télécharge et extrait le firmware (écrit status.json)
   run JOBDIR                    exécute JOBDIR/job.json, écrit status.json et log.txt
+  restore EXE                   extrait le runtime PS5 de la release officielle Recompiler-Studio.exe
+  audio-decode IN OUT.wav       (interne) convertit un audio en WAV 48 kHz stéréo
+  version                       affiche la version du moteur
 """
 from __future__ import annotations
 
@@ -125,11 +128,16 @@ class Job:
         self.write("running", str(message))
 
 
+def as_dict(value):
+    """PHP encode un tableau vide en [] : on le traite comme un objet vide."""
+    return value if isinstance(value, dict) else {}
+
+
 def build_profiles(spec):
     import studio_core as core
     profiles = []
     for name in ("base", "pro"):
-        values = {**spec.get("settings", {}), **spec.get(f"settings_{name}", {})}
+        values = {**as_dict(spec.get("settings")), **as_dict(spec.get(f"settings_{name}"))}
         config = {}
         for settings in core.SETTINGS.values():
             for setting in settings:
@@ -160,13 +168,13 @@ def run_job(folder):
             raise ValueError("Option invalide.")
         options = {"display": display, "spu_mode": spu_mode, "title": str(spec.get("title", "")),
                    "ppsa": str(spec.get("ppsa", "")), "inplace": inplace}
-        options.update({key: bool(spec.get("flags", {}).get(key)) for key in FLAGS})
+        options.update({key: bool(as_dict(spec.get("flags")).get(key)) for key in FLAGS})
         profiles = build_profiles(spec)
         param = disc / "sce_sys/param.json"
         param = param if param.is_file() else None
         art = {key: None for key in ("icon0", "pic0", "pic1", "snd0", "update_bundle")}
         for key in ("icon0", "pic0", "pic1", "snd0"):
-            if spec.get("art", {}).get(key):
+            if as_dict(spec.get("art")).get(key):
                 art[key] = Path(spec["art"][key]).resolve(strict=True)
         existing = inplace and (destination / "eboot.bin").is_file()
         progress = job.progress
@@ -212,10 +220,20 @@ def main(argv):
             return cmd_fw_download(*args)
         elif command == "run":
             return run_job(*args)
+        elif command == "restore":
+            import restore_linux
+            restore_linux.restore(Path(args[0]))
+        elif command == "audio-decode":
+            import studio_audio_decode
+            studio_audio_decode.decode(*args)
+        elif command == "version":
+            emit({"engine": "ps3web-engine 1.0", "frozen": bool(getattr(sys, "frozen", False)), "python": sys.version.split()[0]})
         else:
             print(__doc__)
             return 2
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, SystemExit) as error:
+        if isinstance(error, SystemExit) and not error.code:
+            return 0
         emit({"error": str(error)})
         return 1
     return 0

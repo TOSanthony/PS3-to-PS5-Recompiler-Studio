@@ -8,3 +8,5 @@ engine/assets/native/runtime.elf
 engine/assets/native/libc.prx
 engine/assets/native/spu-llvm-emitter.elf
 public/config.local.php
+engine-dist/
+ps3web-engine-linux-x86_64*.tar.gz

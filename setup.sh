@@ -11,6 +11,30 @@ echo "== 1/5 Vérifications"
 command -v curl >/dev/null || { echo "curl est requis."; exit 1; }
 mkdir -p data/jobs data/state data/cache
 
+BIN=engine-dist/ps3web-engine/ps3web-engine
+TARBALL=$(ls ps3web-engine-linux-x86_64*.tar.gz 2>/dev/null | head -n1 || true)
+if [ ! -x "$BIN" ] && [ -n "$TARBALL" ]; then
+  echo "== Binaire autonome : extraction de $TARBALL"
+  tar -xzf "$TARBALL"
+fi
+if [ -x "$BIN" ]; then
+  echo "== Mode binaire autonome (aucun Python requis)"
+  chmod +x "$BIN" engine-dist/ps3web-engine/_internal/bin/* 2>/dev/null || true
+  "$BIN" version
+  if [ ! -f engine-dist/ps3web-engine/_internal/assets/native/runtime.elf ]; then
+    echo "== Téléchargement de la release officielle (125 Mo) pour en extraire le runtime PS5"
+    curl -L --fail -o data/cache/Recompiler-Studio.exe "$EXE_URL"
+    "$BIN" restore data/cache/Recompiler-Studio.exe
+    rm -f data/cache/Recompiler-Studio.exe
+  else
+    echo "runtime déjà présent"
+  fi
+  RECOMPILER_DATA="$ROOT/data/state" "$BIN" fw-status
+  echo "Droits : sudo chmod -R a+rX $ROOT ; sudo chown -R http:http $ROOT/data  (+ écriture sur tes dossiers de jeux)"
+  echo "Puis édite public/config.php et pointe Web Station sur $ROOT/public. Terminé."
+  exit 0
+fi
+
 echo "== 2/5 Python (>= 3.13 requis ; ton Python système est utilisé s'il convient, sinon uv)"
 # PYTHON=/chemin/vers/python3.14 sh setup.sh   pour forcer un interpréteur
 SYSPY=""

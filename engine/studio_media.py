@@ -123,7 +123,10 @@ def write_bc7_dds(image, target):
 
 
 def decode_pcm(source, target):
-    run_tool(sys.executable, ("-I", Path(__file__).with_name("toolchains") / "studio_audio_decode.py", source, target), 90)
+    if getattr(sys, "frozen", False):
+        run_tool(sys.executable, ("audio-decode", source, target), 90)
+    else:
+        run_tool(sys.executable, ("-I", Path(__file__).with_name("studio_audio_decode.py"), source, target), 90)
     if target.stat().st_size <= 44:
         raise ValueError("Il decoder non ha prodotto campioni audio.")
 

@@ -16,6 +16,19 @@ function python(): string {
     return $p;
 }
 
+/** Commande du moteur : binaire autonome (engine-dist) s'il existe, sinon Python + sources (engine/). */
+function engine_argv(): array {
+    $bin = __DIR__ . '/../engine-dist/ps3web-engine/ps3web-engine';
+    if (is_file($bin) && is_executable($bin)) { return [realpath($bin)]; }
+    return [python(), '-B', ENGINE . '/web_api.py'];
+}
+
+function engine_cmd(array $args): string {
+    $cmd = implode(' ', array_map('escapeshellarg', engine_argv()));
+    foreach ($args as $a) { $cmd .= ' ' . escapeshellarg((string)$a); }
+    return $cmd;
+}
+
 function fail(string $msg, int $code = 400): void {
     http_response_code($code);
     header('Content-Type: application/json; charset=utf-8');
@@ -78,8 +91,7 @@ function allowed_path(string $path, bool $dir = true): string {
 }
 
 function run_py(array $args, int $timeout = 120): array {
-    $cmd = escapeshellarg(python()) . ' -B ' . escapeshellarg(ENGINE . '/web_api.py');
-    foreach ($args as $a) { $cmd .= ' ' . escapeshellarg((string)$a); }
+    $cmd = engine_cmd($args);
     $env = ['RECOMPILER_DATA' => realpath(DATA) . '/state', 'RECOMPILER_LANG' => cfg()['lang'] ?? 'fr-FR',
             'HOME' => realpath(DATA), 'PATH' => '/usr/bin:/bin'];
     @mkdir($env['RECOMPILER_DATA'], 0700, true);
@@ -119,8 +131,7 @@ function any_running(): bool {
 function spawn(array $args, string $dir): void {
     $cmd = 'cd ' . escapeshellarg(ENGINE) . ' && RECOMPILER_DATA=' . escapeshellarg(realpath(DATA) . '/state')
         . ' RECOMPILER_LANG=' . escapeshellarg(cfg()['lang'] ?? 'fr-FR') . ' HOME=' . escapeshellarg(realpath(DATA))
-        . ' nohup ' . escapeshellarg(python()) . ' -B ' . escapeshellarg(ENGINE . '/web_api.py');
-    foreach ($args as $a) { $cmd .= ' ' . escapeshellarg((string)$a); }
+        . ' nohup ' . engine_cmd($args);
     $cmd .= ' > ' . escapeshellarg("$dir/stdout.txt") . ' 2>&1 & echo $!';
     $pid = (int)trim((string)shell_exec($cmd));
     file_put_contents("$dir/pid", (string)$pid);
