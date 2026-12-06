@@ -122,6 +122,14 @@ case 'start':
     spawn(['run', $dir], $dir);
     echo json_encode(['job' => $id]); break;
 
+case 'current':
+    // Tâche en cours (pour se rattacher après un rafraîchissement de la page).
+    $cur = null;
+    foreach (glob(DATA . '/jobs/*', GLOB_ONLYDIR) ?: [] as $d) {
+        if (job_state($d)['state'] === 'running' && (!$cur || filemtime($d) > filemtime($cur))) { $cur = $d; }
+    }
+    echo json_encode($cur ? ['job' => basename($cur), 'kind' => is_file("$cur/job.json") ? 'run' : 'fw'] : ['job' => null]); break;
+
 case 'job':
     $id = (string)($_GET['id'] ?? '');
     $dir = job_dir($id);

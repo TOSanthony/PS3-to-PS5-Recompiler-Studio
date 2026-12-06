@@ -262,7 +262,21 @@ $('allBtn').onclick = async () => {
 };
 $('latestBtn').onclick = async () => {
   $('latestInfo').textContent = 'Interrogation de GitHub…';
-  try { const r = await api('latest'); $('latestInfo').textContent = 'Dernière release du moteur : '+r.tag+' · '+fmt(r.size)+' · SHA-256 '+r.sha256.slice(0,12)+'…'; await loadComponents(true); }
+  try { const r = await api('latest'); $('latestInfo').textContent = 'Dernière release du moteur : '+r.tag+' · '+fmt(r.size)+' · SHA-256 '+r.sha256.slice(0,12)+'…'; await loadComponents(true);
+// Rafraîchissement de la page pendant une tâche : on se rattache à la tâche en cours (elle tourne côté NAS).
+(async () => {
+  try {
+    const c = await api('current');
+    if (!c.job) return;
+    if (c.kind === 'run') {
+      $('cfg').classList.remove('hidden'); $('go').disabled = true; $('jobBox').classList.remove('hidden');
+      pollJob(c.job, st => { $('go').disabled = false; if (st.state==='done') $('scanBtn').click(); }, {msg:$('jobMsg'), log:$('jobLog')});
+    } else {
+      $('fwState').innerHTML = '<div class="msg" id="fwMsg">…</div><pre id="fwLog"></pre>';
+      pollJob(c.job, () => loadFw(), {msg:$('fwMsg'), log:$('fwLog')});
+    }
+  } catch(e) {}
+})(); }
   catch(e) { $('latestInfo').textContent = e.message; }
 };
 $('pwBtn').onclick = async () => {
