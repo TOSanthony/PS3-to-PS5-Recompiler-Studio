@@ -55,6 +55,7 @@ pre{background:#0b0f19;border:1px solid var(--line);border-radius:8px;padding:10
 <div id="games"><span class="hint">Clique sur « Rechercher les dumps ».</span></div></div>
 
 <div class="card hidden" id="cfg"><h2>3 · Préparer <span id="cfgName"></span></h2>
+<div class="hint" id="compatLine"></div>
 <div class="row">
  <div><label>Titre affiché (vide = titre d'origine)</label><input type="text" id="title"></div>
  <div><label>PPSA (vide = attribué automatiquement)</label><input type="text" id="ppsa" placeholder="PPSA97117"></div>
@@ -68,10 +69,37 @@ pre{background:#0b0f19;border:1px solid var(--line);border-radius:8px;padding:10
 <details><summary>Images et son (facultatif)</summary>
  <div class="row"><div><label>Icône (PNG/JPEG/WebP)</label><input type="text" id="a_icon0" placeholder="/volume1/…/icone.png"></div>
  <div><label>Fond PIC0</label><input type="text" id="a_pic0"></div><div><label>Écran PIC1</label><input type="text" id="a_pic1"></div>
- <div><label>Son SND0 (WAV/MP3/AT9…)</label><input type="text" id="a_snd0"></div></div>
+ <div><label>Son SND0 (WAV/MP3/AT9…)</label><input type="text" id="a_snd0">
+  <div style="margin-top:6px"><button type="button" class="sec" id="sndPlay">Écouter</button> <button type="button" class="sec" id="sndExport">Exporter en AT9</button>
+  <span class="hint" id="sndState"></span></div>
+  <audio id="sndAudio" controls class="hidden" style="width:100%;margin-top:6px"></audio>
+  <div class="hint">Sans fichier saisi, « Écouter » joue le SND0 d'origine du dump. Le son est converti en ATRAC9 (max. 120 s) lors de la préparation.</div></div></div>
  <div class="hint">Chemins sur le NAS, dans les dossiers autorisés.</div></details>
 
+
+<details id="pkgBox"><summary>Mises à jour, DLC et licences (PKG)</summary>
+ <div class="hint">Cherche, dans un dossier du NAS, les PKG (update/DLC) et licences .rap/.edat de ce jeu. Ils sont importés dans <code>recompiler-data/</code> du dump ; l'update est ensuite intégrée à « Préparer le jeu ».</div>
+ <div class="row"><div><label>Dossier contenant les PKG</label><input type="text" id="pkgDir"></div></div>
+ <div style="margin-top:8px"><button type="button" class="sec" id="pkgFind">Chercher</button> <span class="hint" id="pkgState"></span></div>
+ <div id="pkgList"></div>
+ <div id="pkgBtnRow" class="hidden" style="margin-top:8px"><button type="button" id="pkgGo">Importer la sélection</button></div>
+ <div id="pkgJob" class="hidden"><div class="msg" id="pkgMsg"></div><pre id="pkgLog"></pre></div></details>
+
+<details id="verBox"><summary>Vérification du disque (IRD, clé, ISO)</summary>
+ <div class="hint">Facultatif : compare le dump à un fichier IRD, vérifie une clé de disque (16 octets ou 32 caractères hex) et la taille d'une ISO.</div>
+ <div class="row"><div><label>Fichier IRD</label><input type="text" id="v_ird" placeholder="/volume1/…/jeu.ird"></div>
+ <div><label>Clé de disque (.key / .dkey)</label><input type="text" id="v_key"></div>
+ <div><label>Image ISO</label><input type="text" id="v_iso"></div></div>
+ <div style="margin-top:8px"><button type="button" class="sec" id="verGo">Vérifier</button></div><div id="verOut"></div></details>
+
+<details id="patchBox"><summary>Patchs RPCS3 (par jeu)</summary>
+ <div class="hint">Patchs du catalogue officiel RPCS3 applicables à ce jeu et à sa version. La sélection est incluse à la préparation.</div>
+ <div style="margin-top:6px"><button type="button" class="sec" id="patchCat">Télécharger / actualiser le catalogue</button> <span class="hint" id="patchState"></span></div>
+ <div id="patchList"></div>
+ <div id="patchSaveRow" class="hidden" style="margin-top:8px"><button type="button" id="patchSave">Enregistrer la sélection</button></div></details>
+
 <h2 style="margin-top:14px">Réglages graphiques et système</h2>
+<div style="margin-bottom:8px"><button type="button" class="sec" id="recoBtn">Appliquer les réglages graphiques recommandés (base RPCS3)</button> <span class="hint" id="recoState"></span></div>
 <div class="tabs"><button id="tBase" class="on">PS5 base</button><button id="tPro">PS5 Pro</button></div>
 <div class="chk" id="proSameRow"><input type="checkbox" id="proSame" checked><label for="proSame" style="margin:0;color:var(--fg)">Le profil Pro reprend les réglages de base</label></div>
 <div id="settings"></div>
@@ -189,6 +217,7 @@ async function openCfg(g) {
   $('cfgName').textContent = '· ' + (g.title || g.name);
   $('cfg').classList.remove('hidden'); $('jobBox').classList.add('hidden'); $('cfg').scrollIntoView({behavior:'smooth'});
   $('output').value = g.path + '-ps5';
+  PATCHES = []; PKGDATA = null; resetExtras();
 }
 
 $('go').onclick = async () => {
@@ -262,21 +291,7 @@ $('allBtn').onclick = async () => {
 };
 $('latestBtn').onclick = async () => {
   $('latestInfo').textContent = 'Interrogation de GitHub…';
-  try { const r = await api('latest'); $('latestInfo').textContent = 'Dernière release du moteur : '+r.tag+' · '+fmt(r.size)+' · SHA-256 '+r.sha256.slice(0,12)+'…'; await loadComponents(true);
-// Rafraîchissement de la page pendant une tâche : on se rattache à la tâche en cours (elle tourne côté NAS).
-(async () => {
-  try {
-    const c = await api('current');
-    if (!c.job) return;
-    if (c.kind === 'run') {
-      $('cfg').classList.remove('hidden'); $('go').disabled = true; $('jobBox').classList.remove('hidden');
-      pollJob(c.job, st => { $('go').disabled = false; if (st.state==='done') $('scanBtn').click(); }, {msg:$('jobMsg'), log:$('jobLog')});
-    } else {
-      $('fwState').innerHTML = '<div class="msg" id="fwMsg">…</div><pre id="fwLog"></pre>';
-      pollJob(c.job, () => loadFw(), {msg:$('fwMsg'), log:$('fwLog')});
-    }
-  } catch(e) {}
-})(); }
+  try { const r = await api('latest'); $('latestInfo').textContent = 'Dernière release du moteur : '+r.tag+' · '+fmt(r.size)+' · SHA-256 '+r.sha256.slice(0,12)+'…'; await loadComponents(true); }
   catch(e) { $('latestInfo').textContent = e.message; }
 };
 $('pwBtn').onclick = async () => {
@@ -287,6 +302,156 @@ $('pwBtn').onclick = async () => {
   } catch(e) { $('pwMsg').textContent = e.message; }
 };
 api('roots').then(r => $('roots').textContent = 'Dossiers : ' + r.roots.join(', ')).catch(()=>{});
+// ---------- Contenu supplémentaire : PKG, vérification, compatibilité, patchs, audio ----------
+const BUSY = (b, v) => { b.disabled = v; };
+function parentDir(p) { return p.replace(/\/+$/, '').replace(/\/[^\/]*$/, '') || '/'; }
+
+function resetExtras() {
+  $('pkgDir').value = parentDir(CURRENT.path); $('pkgList').innerHTML = ''; $('pkgState').textContent = ''; $('pkgBtnRow').classList.add('hidden'); $('pkgJob').classList.add('hidden');
+  $('verOut').innerHTML = ''; $('patchList').innerHTML = ''; $('patchState').textContent = ''; $('patchSaveRow').classList.add('hidden');
+  $('recoState').textContent = ''; $('sndState').textContent = ''; $('sndAudio').classList.add('hidden'); $('sndAudio').removeAttribute('src');
+  $('compatLine').textContent = '';
+  if (CURRENT.title_id) loadCompat();
+  api('pkg_list', {disc: CURRENT.path, dir: CURRENT.path}).then(r => { const i = r.installed || {};
+    $('pkgState').textContent = (i.update_version ? 'Update installée : ' + i.update_version + '. ' : '') + (i.dlc_files ? i.dlc_files + ' fichier(s) DLC installé(s).' : ''); }).catch(() => {});
+}
+
+async function loadCompat(refresh) {
+  const line = $('compatLine');
+  try {
+    if (refresh) { line.textContent = 'Actualisation de l’index RPCS3…'; await api('compat_refresh', {}); }
+    const c = await api('compat', undefined, '&serial=' + encodeURIComponent(CURRENT.title_id));
+    const st = c.status ? '<span class="badge ' + (c.status === 'Playable' ? 'ok' : '') + '">' + esc(c.status) + '</span>' : '<span class="badge">inconnu</span>';
+    line.innerHTML = 'Compatibilité RPCS3 : ' + st + ' · <a href="' + esc(c.url) + '" target="_blank" rel="noopener noreferrer" style="color:var(--acc,#6cf)">fiche</a> · index du ' + esc(c.checked || '—')
+      + ' · <a href="#" id="compatRef" style="color:var(--acc,#6cf)">actualiser</a>';
+    $('compatRef').onclick = ev => { ev.preventDefault(); loadCompat(true); };
+  } catch(e) { line.innerHTML = '<span class="msg err">' + esc(e.message) + '</span>'; }
+}
+
+$('recoBtn').onclick = async () => {
+  if (!CURRENT || !CURRENT.title_id) return;
+  BUSY($('recoBtn'), true); $('recoState').textContent = 'Recherche dans la base RPCS3…'; $('recoState').className = 'hint';
+  try {
+    const r = await api('recommend', undefined, '&serial=' + encodeURIComponent(CURRENT.title_id));
+    if (!r.settings.length) { $('recoState').textContent = 'Aucun réglage graphique recommandé pour ce jeu.'; return; }
+    r.settings.forEach(x => { VALUES.base[x.key] = x.value; if (!$('proSame').checked) VALUES.pro[x.key] = x.value; });
+    renderSettings();
+    $('recoState').textContent = r.settings.length + ' réglage(s) appliqué(s)' + (r.skipped.length ? ', ' + r.skipped.length + ' ignoré(s)' : '') + (r.cached ? ' (base en cache)' : '') + '. Vérifie-les puis lance la préparation.';
+  } catch(e) { $('recoState').textContent = e.message; $('recoState').className = 'hint msg err'; }
+  finally { BUSY($('recoBtn'), false); }
+};
+
+// --- PKG ---
+let PKGDATA = null;
+$('pkgFind').onclick = async () => {
+  if (!CURRENT) return;
+  BUSY($('pkgFind'), true); $('pkgState').textContent = 'Analyse…'; $('pkgList').innerHTML = ''; $('pkgBtnRow').classList.add('hidden');
+  try {
+    const r = await api('pkg_list', {disc: CURRENT.path, dir: $('pkgDir').value.trim()}); PKGDATA = r;
+    const i = r.installed || {};
+    $('pkgState').textContent = (i.update_version ? 'Update installée : ' + i.update_version + '. ' : '') + (i.dlc_files ? i.dlc_files + ' fichier(s) DLC installé(s). ' : '')
+      + (r.ignored ? r.ignored + ' PKG d’autres jeux ignoré(s).' : '');
+    let h = '';
+    r.packages.forEach((p, n) => {
+      h += '<div class="chk"><input type="checkbox" class="pk" data-n="' + n + '" id="pk' + n + '" checked><label for="pk' + n + '" style="margin:0;color:var(--fg)">'
+        + '<b>' + esc(p.title) + '</b> · ' + (p.update ? 'update ' + esc(p.version) : 'DLC') + ' · ' + fmt(p.size) + '<br><small>' + esc(p.name) + (p.licenses.length ? ' · licence associée' : '') + '</small></label></div>';
+    });
+    r.licenses.forEach((l, n) => {
+      h += '<div class="chk"><input type="checkbox" class="lc" data-n="' + n + '" id="lc' + n + '" checked><label for="lc' + n + '" style="margin:0;color:var(--fg)">Licence · <small>' + esc(l.split('/').pop()) + '</small></label></div>';
+    });
+    r.errors.forEach(e => { h += '<div class="hint" style="color:var(--err)">' + esc(e) + '</div>'; });
+    if (!h) h = '<span class="hint">Aucun PKG ni licence pour ce jeu dans ce dossier (recherche sur 2 niveaux).</span>';
+    $('pkgList').innerHTML = h; $('pkgBtnRow').classList.toggle('hidden', !r.packages.length && !r.licenses.length);
+  } catch(e) { $('pkgState').textContent = e.message; }
+  finally { BUSY($('pkgFind'), false); }
+};
+$('pkgGo').onclick = async () => {
+  if (!PKGDATA) return;
+  const pkgs = [...document.querySelectorAll('.pk:checked')].map(c => PKGDATA.packages[+c.dataset.n].path);
+  const lic = [...document.querySelectorAll('.lc:checked')].map(c => PKGDATA.licenses[+c.dataset.n]);
+  if (!pkgs.length && !lic.length) { $('pkgState').textContent = 'Rien de sélectionné.'; return; }
+  BUSY($('pkgGo'), true); BUSY($('go'), true); $('pkgJob').classList.remove('hidden'); $('pkgMsg').textContent = 'Envoi…'; $('pkgMsg').className = 'msg'; $('pkgLog').textContent = '';
+  try {
+    const {job} = await api('pkg_import', {disc: CURRENT.path, pkgs, licenses: lic});
+    pollJob(job, st => { BUSY($('pkgGo'), false); BUSY($('go'), false); if (st.state === 'done') $('pkgFind').click(); }, {msg: $('pkgMsg'), log: $('pkgLog')});
+  } catch(e) { $('pkgMsg').textContent = e.message; $('pkgMsg').className = 'msg err'; BUSY($('pkgGo'), false); BUSY($('go'), false); }
+};
+
+// --- Vérification IRD / clé / ISO ---
+$('verGo').onclick = async () => {
+  if (!CURRENT) return;
+  BUSY($('verGo'), true); $('verOut').innerHTML = '<span class="hint">Vérification…</span>';
+  try {
+    const r = await api('verify', {disc: CURRENT.path, ird: $('v_ird').value.trim(), key: $('v_key').value.trim(), iso: $('v_iso').value.trim()});
+    $('verOut').innerHTML = (r.notes.length ? r.notes : ['Dump valide : ' + (r.report.title_id || '')]).map(n => '<div class="msg ok">' + esc(n) + '</div>').join('');
+  } catch(e) { $('verOut').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; }
+  finally { BUSY($('verGo'), false); }
+};
+
+// --- Patchs RPCS3 ---
+let PATCHES = [];
+async function loadPatches() {
+  if (!CURRENT) return;
+  $('patchState').textContent = 'Chargement…';
+  try {
+    const r = await api('patch_list', undefined, '&disc=' + encodeURIComponent(CURRENT.path)); PATCHES = r.patches;
+    if (!r.catalog) { $('patchState').textContent = 'Catalogue absent : télécharge-le d’abord.'; $('patchList').innerHTML = ''; $('patchSaveRow').classList.add('hidden'); return; }
+    $('patchState').textContent = r.patches.length ? r.patches.length + ' patch(s) pour ' + r.serial + ' v' + (r.version || '?') : 'Aucun patch pour ' + r.serial + ' v' + (r.version || '?') + '.';
+    $('patchList').innerHTML = r.patches.map(p => '<div class="chk"><input type="checkbox" class="pt" data-id="' + p.id + '" data-g="' + esc(p.group) + '" id="pt' + p.id + '"' + (p.enabled ? ' checked' : '') + '>'
+      + '<label for="pt' + p.id + '" style="margin:0;color:var(--fg)"><b>' + esc(p.name) + '</b> · ' + esc(p.version) + (p.group ? ' · groupe ' + esc(p.group) : '')
+      + (p.notes ? '<br><small>' + esc(p.notes) + '</small>' : '') + '</label></div>').join('');
+    document.querySelectorAll('.pt').forEach(c => c.onchange = () => { if (c.checked && c.dataset.g) document.querySelectorAll('.pt').forEach(o => { if (o !== c && o.dataset.g === c.dataset.g) o.checked = false; }); });
+    $('patchSaveRow').classList.toggle('hidden', !r.patches.length);
+  } catch(e) { $('patchState').textContent = e.message; }
+}
+$('patchBox').addEventListener('toggle', () => { if ($('patchBox').open && !PATCHES.length) loadPatches(); });
+$('patchCat').onclick = async () => {
+  BUSY($('patchCat'), true); $('patchState').textContent = 'Téléchargement du catalogue…';
+  try { const r = await api('patch_catalog', {}); await loadPatches(); if (!r.updated) $('patchState').textContent += ' (catalogue déjà à jour)'; }
+  catch(e) { $('patchState').textContent = e.message; }
+  finally { BUSY($('patchCat'), false); }
+};
+$('patchSave').onclick = async () => {
+  const ids = [...document.querySelectorAll('.pt:checked')].map(c => +c.dataset.id);
+  BUSY($('patchSave'), true);
+  try { const r = await api('patch_save', {disc: CURRENT.path, ids}); $('patchState').textContent = r.saved + ' patch(s) activé(s) : inclus à la prochaine préparation.'; }
+  catch(e) { $('patchState').textContent = e.message; }
+  finally { BUSY($('patchSave'), false); }
+};
+
+// --- Audio SND0 ---
+async function sndAction(kind) {
+  if (!CURRENT) return;
+  const v = $('a_snd0').value.trim() || CURRENT.path + '/PS3_GAME/SND0.AT3';
+  const btn = kind === 'preview' ? $('sndPlay') : $('sndExport');
+  BUSY($('sndPlay'), true); BUSY($('sndExport'), true); $('sndState').textContent = kind === 'preview' ? 'Décodage…' : 'Conversion ATRAC9…';
+  try {
+    const r = await api(kind === 'preview' ? 'audio_preview' : 'audio_export', {path: v});
+    if (kind === 'preview') { const a = $('sndAudio'); a.src = r.url; a.classList.remove('hidden'); a.play().catch(() => {}); $('sndState').textContent = ''; }
+    else { $('sndState').innerHTML = 'AT9 prêt (' + fmt(r.size) + ') · <a href="' + esc(r.url) + '" style="color:var(--acc,#6cf)">télécharger</a>'; }
+  } catch(e) { $('sndState').textContent = e.message; }
+  finally { BUSY($('sndPlay'), false); BUSY($('sndExport'), false); }
+}
+$('sndPlay').onclick = () => sndAction('preview');
+$('sndExport').onclick = () => sndAction('export');
+
 loadComponents(true);
+// Rafraîchissement de la page pendant une tâche : on se rattache à la tâche en cours (elle tourne côté NAS).
+(async () => {
+  try {
+    const c = await api('current');
+    if (!c.job) return;
+    if (c.kind === 'pkg') {
+      $('cfg').classList.remove('hidden'); $('pkgBox').open = true; $('go').disabled = true; $('pkgJob').classList.remove('hidden');
+      pollJob(c.job, () => { $('go').disabled = false; }, {msg:$('pkgMsg'), log:$('pkgLog')});
+    } else if (c.kind === 'run') {
+      $('cfg').classList.remove('hidden'); $('go').disabled = true; $('jobBox').classList.remove('hidden');
+      pollJob(c.job, st => { $('go').disabled = false; if (st.state==='done') $('scanBtn').click(); }, {msg:$('jobMsg'), log:$('jobLog')});
+    } else {
+      $('fwState').innerHTML = '<div class="msg" id="fwMsg">…</div><pre id="fwLog"></pre>';
+      pollJob(c.job, () => loadFw(), {msg:$('fwMsg'), log:$('fwLog')});
+    }
+  } catch(e) {}
+})();
 </script>
 </body></html>

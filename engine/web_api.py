@@ -7,6 +7,17 @@ Commandes (sortie JSON sur stdout) :
   fw-status                     état du firmware PS3 4.93 en cache
   fw-download JOBDIR            télécharge et extrait le firmware (écrit status.json)
   run JOBDIR                    exécute JOBDIR/job.json, écrit status.json et log.txt
+  pkg-list DISC DIR             PKG (updates/DLC) et licences trouvés dans DIR pour ce dump, + état déjà importé
+  pkg-import JOBDIR             importe les PKG/licences de JOBDIR/job.json (écrit status.json et log.txt)
+  verify DISC IRD KEY ISO       vérifie le dump (IRD, clé de disque, ISO) ; '-' = non fourni
+  compat SERIAL                 note de compatibilité RPCS3 (index local)
+  compat-refresh                met à jour l'index de compatibilité RPCS3
+  recommend SERIAL              réglages graphiques recommandés par la base RPCS3
+  patch-catalog                 télécharge/actualise le catalogue de patchs RPCS3
+  patch-list DISC               patchs RPCS3 applicables à ce dump et leur état
+  patch-save DISC JSON          enregistre la sélection de patchs (liste d'indices JSON)
+  audio-preview IN OUT.wav      décode un audio (WAV 48 kHz) pour l'écoute
+  audio-export IN OUT.at9       convertit un audio en SND0 ATRAC9
   audio-decode IN OUT.wav       (interne) convertit un audio en WAV 48 kHz stéréo
   version                       affiche la version du moteur
 """
@@ -122,9 +133,204 @@ class Job:
         tmp.replace(self.status)
 
     def progress(self, message):
+        message = tr(str(message))
         with self.logfile.open("a", encoding="utf-8") as out:
             out.write(f"{time.strftime('%H:%M:%S')} {message}\n")
         self.write("running", str(message))
+
+
+# ---------- Contenu supplémentaire : PKG, vérification, compatibilité RPCS3, patchs, audio ----------
+
+def walk_files(folder, wanted, depth=2, limit=2000):
+    found = []
+
+    def walk(path, level):
+        try:
+            children = sorted(path.iterdir())
+        except OSError:
+            return
+        for child in children:
+            if len(found) >= limit or child.is_symlink() or child.name.startswith((".", "@")):
+                continue
+            if child.is_dir():
+                if level < depth:
+                    walk(child, level + 1)
+            elif child.suffix.lower() in wanted:
+                found.append(child)
+
+    walk(folder, 0)
+    return found
+
+
+def title_version(disc):
+    """Version du jeu : celle de l'update importé s'il y en a un, sinon celle du dump."""
+    import re
+    import studio_core as core
+    import studio_pkg as pkg
+    from backend.prepare_dump import inspect
+    info = inspect(disc)
+    sfo = pkg.private_game(disc, info["title_id"]) / "PARAM.SFO"
+    if sfo.is_file():
+        fields = core.sfo(sfo)
+        if fields.get("TITLE_ID") == info["title_id"] and re.fullmatch(r"\d{2}\.\d{2}", fields.get("APP_VER", "")):
+            return info["title_id"], fields["APP_VER"]
+    version = info.get("app_version") or ""
+    return info["title_id"], version if re.fullmatch(r"\d{2}\.\d{2}", version) else ""
+
+
+def cmd_pkg_list(disc, folder):
+    import studio_pkg as pkg
+    from backend.prepare_dump import inspect
+    disc = Path(disc).resolve(strict=True)
+    serial = inspect(disc)["title_id"]
+    folder = Path(folder).resolve(strict=True)
+    files = walk_files(folder, (".pkg", ".rap", ".edat"))
+    pkgs, licenses = [], []
+    for path in files:
+        if path.suffix.lower() == ".pkg":
+            if path.stem[-3:-2] == "_" and path.stem[-2:].isdigit() and path.stem[-2:] != "00" \
+                    and path.with_name(path.stem[:-2] + "00.pkg").is_file():
+                continue  # partie suivante d'un PKG multi-fichiers
+            pkgs.append(path)
+        else:
+            licenses.append(path)
+    infos, errors = pkg.describe_packages(pkgs, serial)
+    other = [e for e in errors if " · Il PKG è per " in e]  # PKG d'un autre jeu : ignorés
+    errors = [tr(e.split(" · ", 1)[0] + " · " + e.split(" · ", 1)[1]) for e in errors if e not in other]
+    associated, separate, lerrors = pkg.package_licenses(infos, licenses, serial)
+    own = {p for lst in associated.values() for p in lst} | set(separate)
+    installed = {}
+    private = pkg.private_game(disc, serial)
+    if (private / "PARAM.SFO").is_file():
+        import studio_core as core
+        installed["update_version"] = core.sfo(private / "PARAM.SFO").get("APP_VER")
+    try:
+        installed["dlc_files"] = len(pkg.dlc_records(disc / "recompiler-data", serial))
+    except (OSError, ValueError):
+        installed["dlc_files"] = 0
+    emit({"serial": serial, "folder": str(folder), "ignored": len(other),
+          "packages": [{"path": str(i.path), "name": i.path.name, "content_id": i.content_id, "title": i.title, "update": i.update,
+                        "version": i.version, "size": i.size + sum(seg[1] for seg in i.segments),
+                        "licenses": [str(x) for x in associated.get(i.content_id.casefold(), [])]} for i in infos],
+          "licenses": [str(x) for x in separate if x in own],
+          "errors": errors + [tr(e) for e in lerrors], "installed": installed})
+
+
+def cmd_pkg_import(folder):
+    job = Job(folder)
+    try:
+        spec = json.loads((job.folder / "job.json").read_text(encoding="utf-8"))
+        import studio_pkg as pkg
+        from backend.prepare_dump import inspect
+        job.write("running", "Analyse des PKG…")
+        disc = Path(spec["disc"]).resolve(strict=True)
+        serial = inspect(disc)["title_id"]
+        paths = [Path(p).resolve(strict=True) for p in spec.get("pkgs", [])]
+        extra = [Path(p).resolve(strict=True) for p in spec.get("licenses", [])]
+        infos, errors = pkg.describe_packages(paths, serial)
+        if errors:
+            raise ValueError(tr(errors[0]))
+        associated, separate, lerrors = pkg.package_licenses(infos, extra, serial)
+        if lerrors:
+            raise ValueError(tr(lerrors[0]))
+        licenses = [p for lst in associated.values() for p in lst] + list(separate)
+        updates, dlcs, version = pkg.import_packages(disc, [i.path for i in infos], job.progress, str(spec.get("user", "00000001")), licenses)
+        job.write("done", f"Importé : {updates} update, {dlcs} DLC" + (f" · version {version}" if version else "") + ".")
+    except BaseException as error:  # noqa: BLE001
+        with job.logfile.open("a", encoding="utf-8") as out:
+            out.write(traceback.format_exc())
+        job.write("error", tr(str(error)) or error.__class__.__name__)
+        return 1
+    return 0
+
+
+def cmd_verify(disc, ird="-", key="-", iso="-"):
+    import studio_core as core
+    opt = lambda value: None if value in ("", "-") else Path(value).resolve(strict=True)  # noqa: E731
+    report = core.disc_details(Path(disc).resolve(strict=True), opt(ird), opt(key), opt(iso))
+    notes = []
+    if "ird_id" in report:
+        notes.append(f"IRD valide : {report['ird_id']} · {report.get('ird_title', '')} (v{report.get('ird_version')})")
+    if report.get("key_matches_ird"):
+        notes.append("La clé de disque correspond à l'IRD.")
+    elif report.get("key_format_valid"):
+        notes.append("Clé de disque au bon format (sans IRD, elle ne peut pas être comparée).")
+    if "iso_bytes" in report:
+        notes.append(f"ISO : {report['iso_bytes']} octets.")
+    emit({"report": report, "notes": notes, "ok": True})
+
+
+def cmd_compat(serial):
+    import studio_rpcs3 as rpcs3
+    index = rpcs3.local_compatibility()
+    emit({"serial": serial, "status": index.statuses.get(serial) if index else None,
+          "checked": index.checked.isoformat() if index else None, "url": rpcs3.compatibility_url(serial)})
+
+
+def cmd_compat_refresh():
+    import studio_rpcs3 as rpcs3
+    index = rpcs3.refresh_compatibility()
+    emit({"games": len(index.statuses), "checked": index.checked.isoformat()})
+
+
+def cmd_recommend(serial):
+    import studio_rpcs3 as rpcs3
+    results, skipped, cached = rpcs3.load_recommendations(serial)
+    emit({"serial": serial, "cached": bool(cached), "skipped": skipped,
+          "settings": [{"key": s.key, "title": tr(s.title), "value": v} for s, v in results]})
+
+
+def patch_context(disc):
+    import studio_rpcs3 as rpcs3
+    serial, version = title_version(Path(disc).resolve(strict=True))
+    catalog_file = rpcs3.DATA_DIR / "patch.yml"
+    if not catalog_file.is_file():
+        return serial, version, None, [], None
+    document = rpcs3.parse_catalog(rpcs3.read_file(catalog_file))
+    rows = rpcs3.matching_patches(document, serial, version)
+    return serial, version, catalog_file, rows, document
+
+
+def cmd_patch_catalog():
+    import studio_rpcs3 as rpcs3
+    emit({"updated": bool(rpcs3.download_catalog())})
+
+
+def cmd_patch_list(disc):
+    import studio_rpcs3 as rpcs3
+    serial, version, catalog, rows, _ = patch_context(disc)
+    if catalog is None:
+        emit({"serial": serial, "version": version, "catalog": False, "patches": []})
+        return
+    paths = rpcs3.title_patch_paths(serial, version)
+    prefs = rpcs3.patch_preferences(paths[1])
+    emit({"serial": serial, "version": version, "catalog": True,
+          "patches": [{"id": i, "name": r.name, "game": r.game, "version": r.version, "group": r.group, "notes": r.notes,
+                       "enabled": rpcs3.preference(prefs, r)} for i, r in enumerate(rows)]})
+
+
+def cmd_patch_save(disc, selection):
+    import studio_rpcs3 as rpcs3
+    serial, version, catalog, rows, _ = patch_context(disc)
+    if catalog is None:
+        raise ValueError("Scarica le patch RPCS3 oppure scegli un catalogo patch.yml locale.")
+    chosen = set(json.loads(selection))
+    paths = rpcs3.title_patch_paths(serial, version)
+    rpcs3.save_title_patches(paths, rpcs3.read_file(catalog), rpcs3.patch_preferences(paths[1]),
+                             [(r, i in chosen) for i, r in enumerate(rows)])
+    emit({"saved": len(chosen)})
+
+
+def cmd_audio_preview(source, target):
+    import studio_media as media
+    media.decode_pcm(Path(source), Path(target))
+    emit({"ok": True})
+
+
+def cmd_audio_export(source, target):
+    import studio_media as media
+    media.convert_audio(Path(source), Path(target))
+    emit({"ok": True, "size": Path(target).stat().st_size})
 
 
 def as_dict(value):
@@ -188,17 +394,23 @@ def run_job(folder):
                     bundle = Path(temp) / "update"
                     core.pack(disc, source, bundle, include=index)
                     art["update_bundle"] = bundle
+            import studio_rpcs3 as rpcs3
+            serial, version = title_version(disc)
+            catalog, enablement = rpcs3.title_patch_paths(serial, version)
+            patches = (catalog if catalog.is_file() else None, enablement if enablement.is_file() else None)
+            if any(patches):
+                progress("Patchs RPCS3 sélectionnés : inclus dans la préparation.")
             if existing:
-                result = media.update_existing(disc, None, param, profiles, options, art, progress, firmware, (None, None))
+                result = media.update_existing(disc, None, param, profiles, options, art, progress, firmware, patches)
             else:
                 result = core.install_edition(disc, None, firmware, param, destination, inplace,
-                                              profiles, options, art, progress, (None, None))
+                                              profiles, options, art, progress, patches)
         job.write("done", "Terminé.", result=result if isinstance(result, (str, int, float, bool, type(None))) else str(result))
     except BaseException as error:  # noqa: BLE001 - toute erreur doit finir dans status.json
         detail = traceback.format_exc()
         with job.logfile.open("a", encoding="utf-8") as out:
             out.write(detail)
-        job.write("error", str(error) or error.__class__.__name__)
+        job.write("error", tr(str(error)) or error.__class__.__name__)
         return 1
     return 0
 
@@ -219,18 +431,40 @@ def main(argv):
             return cmd_fw_download(*args)
         elif command == "run":
             return run_job(*args)
+        elif command == "pkg-list":
+            cmd_pkg_list(*args)
+        elif command == "pkg-import":
+            return cmd_pkg_import(*args)
+        elif command == "verify":
+            cmd_verify(*args)
+        elif command == "compat":
+            cmd_compat(*args)
+        elif command == "compat-refresh":
+            cmd_compat_refresh()
+        elif command == "recommend":
+            cmd_recommend(*args)
+        elif command == "patch-catalog":
+            cmd_patch_catalog()
+        elif command == "patch-list":
+            cmd_patch_list(*args)
+        elif command == "patch-save":
+            cmd_patch_save(*args)
+        elif command == "audio-preview":
+            cmd_audio_preview(*args)
+        elif command == "audio-export":
+            cmd_audio_export(*args)
         elif command == "audio-decode":
             import studio_audio_decode
             studio_audio_decode.decode(*args)
         elif command == "version":
-            emit({"engine": "ps3web-engine 1.0", "frozen": bool(getattr(sys, "frozen", False)), "python": sys.version.split()[0]})
+            emit({"engine": "ps3web-engine 1.1", "frozen": bool(getattr(sys, "frozen", False)), "python": sys.version.split()[0]})
         else:
             print(__doc__)
             return 2
-    except (OSError, ValueError, SystemExit) as error:
+    except (OSError, ValueError, SystemExit, KeyError, TypeError) as error:
         if isinstance(error, SystemExit) and not error.code:
             return 0
-        emit({"error": str(error)})
+        emit({"error": tr(str(error)) or error.__class__.__name__})
         return 1
     return 0
 

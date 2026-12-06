@@ -5,7 +5,7 @@ Port Linux + interface PHP de PS3-TO-PS5-RECOMPILER-STUDIO (Michele Media, GPL-2
 ## Fichier à joindre à la release
 - `ps3web-engine-linux-x86_64` : moteur autonome (Python 3.13 + PyAV, Pillow, PyYAML, pycryptodome, etcpak, outils C++ natifs).
   Linux x86_64, glibc >= 2.28 (DSM 7.2 OK), nécessite `libstdc++.so.6` et `libz.so.1` du système.
-  SHA-256 : `e92a9a740b6d6164b152e4358daa930fd5dfe05406f93d7e8bb0a38f7c91a95b`
+  SHA-256 : `349114449ce558a37fe8eedeea82fff6dfcb203b5fd78389490bb9905af0dcf9`
   (GitHub calcule aussi l'empreinte tout seul ; sinon joins un fichier `ps3web-engine-linux-x86_64.sha256`.)
 
 ## Utilisation

@@ -9,3 +9,4 @@ Base : PS3-TO-PS5-RECOMPILER-STUDIO v1.0, Michele Media. Modifié le 2026-12-06 
 - Ajouts : `web_api.py` (CLI JSON), `*.php` à la racine (dont `carchive.php`, lecteur PyInstaller en PHP, et `components.php`, téléchargeur par tranches).
 - Non inclus : `studio.py` (interface Tk Windows), scripts PowerShell, `.exe` Windows.
 Licences : voir `LICENSE`, `CREDITS.md`, `assets/licenses/`. Les sources C++ de `bin/` sont dans `toolchains/`.
+- `web_api.py` 1.1 : commandes `pkg-list`, `pkg-import`, `verify`, `compat`, `compat-refresh`, `recommend`, `patch-catalog`, `patch-list`, `patch-save`, `audio-preview`, `audio-export` (mêmes fonctions du moteur que l'interface Windows).

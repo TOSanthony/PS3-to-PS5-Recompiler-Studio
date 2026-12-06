@@ -30,10 +30,21 @@ Le mot de passe est obligatoire : créé au premier démarrage (uniquement depui
 
 Le moteur est aussi utilisable seul : `RECOMPILER_NATIVE=bin bin/ps3web-engine scan /volume1/games` (voir `engine/web_api.py`).
 
+## Fonctions de l'interface
+- **Préparer un jeu** : EBOOT, profils RPCS3 (PS5 base et Pro), images, son, drapeaux, réglages graphiques et système.
+- **Mises à jour, DLC et licences (PKG)** : cherche les PKG et les `.rap`/`.edat` du jeu dans un dossier, les importe dans `recompiler-data/` ; l'update est intégrée à la préparation.
+- **Vérification du disque** : IRD, clé de disque et taille de l'ISO.
+- **Compatibilité RPCS3** : note du jeu (index local, actualisable) et réglages graphiques recommandés par la base RPCS3, appliqués au profil en un clic.
+- **Patchs RPCS3** : catalogue officiel, choix par jeu et par version, inclus à la préparation.
+- **Audio SND0** : écoute (le son d'origine ou ton fichier) et export en ATRAC9.
+- Les tâches tournent sur le NAS : tu peux rafraîchir la page ou la fermer, elle se rattache à la tâche en cours.
+
 ## Ce qui est modifié par rapport à l'original
-Voir `engine/PATCHES.md`. Non repris : import de PKG (updates/DLC), vérification IRD/ISO, base de compatibilité RPCS3,
-aperçu/export audio — le moteur les contient, mais l'interface web ne les expose pas encore.
+Voir `engine/PATCHES.md`. Tout ce que le moteur de l'original sait faire est exposé dans l'interface web ; seul l'import de
+fichiers locaux depuis ton ordinateur (navigateur de fichiers Windows) est remplacé par des chemins sur le NAS.
 
 ## Limites connues
-Testé ici sur un faux dump (EBOOT, profils, DDS BC7, ATRAC9, drapeaux). Pas testé : le téléchargement du firmware Sony
-depuis ton Syno, un vrai dump, et l'exécution sur la PS5.
+Testé ici sur un faux dump : EBOOT, profils, DDS BC7, ATRAC9, drapeaux, import de PKG (faux PKG update et DLC), patchs,
+vérification ISO, écoute et export audio, rafraîchissement de la page en cours de tâche. Pas testé : le téléchargement du
+firmware Sony, de l'index et de la base RPCS3 depuis ton Syno (le réseau de mon bac à sable les bloque), un vrai dump,
+une vraie IRD, et l'exécution sur la PS5.
