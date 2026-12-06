@@ -10,3 +10,4 @@ engine/assets/native/spu-llvm-emitter.elf
 public/config.local.php
 engine-dist/
 ps3web-engine-linux-x86_64*.tar.gz
+engine-dist.old/

@@ -6,10 +6,16 @@ return [
     'roots' => [
         '/volume1/games',
     ],
-    // Mot de passe de l'interface. Vide = accès limité aux adresses du réseau local (192.168.x.x, 10.x.x.x, 172.16-31.x.x).
-    // Si tu exposes le site sur Internet, mets OBLIGATOIREMENT un mot de passe long (ou ne l'expose pas).
-    // Pour générer le hash : php -r "echo password_hash('ton-mot-de-passe', PASSWORD_DEFAULT);"
+    // Le mot de passe se crée au premier démarrage (page « Première configuration ») et est stocké hashé dans data/auth.json.
+    // Facultatif : forcer un hash ici (prioritaire ; le changement depuis l'interface est alors désactivé).
+    // php -r "echo password_hash('ton-mot-de-passe', PASSWORD_DEFAULT);"
     'password_hash' => '',
+    // Dépôt GitHub d'où l'interface télécharge le binaire autonome (dernière release, fichier asset_name).
+    'github_repo' => 'TOSanthony/PS3-to-PS5-Recompiler-Studio',
+    'asset_name'  => 'ps3web-engine-linux-x86_64.tar.gz',
+    // Seulement si le dépôt est privé : jeton GitHub en lecture seule (Contents/Releases). Reste sur le NAS.
+    'github_token' => '',
+    'github_api'   => 'https://api.github.com',
     // Profondeur maximale de recherche des dumps dans chaque dossier racine.
     'scan_depth' => 3,
     // Langue des libellés (fr-FR, en-US, it-IT, ...).

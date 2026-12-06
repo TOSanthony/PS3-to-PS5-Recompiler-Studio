@@ -2,8 +2,6 @@
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require_access(false);
-if ((string)(cfg()['password_hash'] ?? '') !== '' && empty($_SESSION['auth'])) { header('Location: login.php'); exit; }
-if (empty($_SESSION['csrf'])) { $_SESSION['csrf'] = bin2hex(random_bytes(16)); }
 ?><!doctype html>
 <html lang="fr">
 <head>
@@ -34,8 +32,21 @@ pre{background:#0b0f19;border:1px solid var(--line);border-radius:8px;padding:10
 </head>
 <body>
 <header><h1>PS3 → PS5 Recompiler <small style="color:var(--mut);font-weight:400">· version Synology</small></h1>
-<?php if ((string)(cfg()['password_hash'] ?? '') !== '') { echo '<a href="login.php?out=1" onclick="fetch(\'logout.php\').then(()=>location.href=\'login.php\');return false">Déconnexion</a>'; } ?></header>
+<a href="logout.php">Déconnexion</a></header>
 <main>
+<div class="card" id="setCard"><details id="setDet"><summary style="font-size:16px">⚙ Paramètres : composants et sécurité</summary>
+<h2 style="margin-top:12px">Composants installés à côté du PHP</h2>
+<div id="comp">Vérification…</div>
+<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button id="latestBtn" class="sec">Vérifier la dernière version</button><button id="installBtn">Installer / mettre à jour depuis GitHub</button></div>
+<div id="latestInfo" class="hint"></div>
+<div id="instBox" class="hidden"><div class="msg" id="instMsg"></div><pre id="instLog"></pre></div>
+<h2 style="margin-top:16px">Mot de passe</h2>
+<div id="pwBlock"><div class="row"><div><label>Mot de passe actuel</label><input type="password" id="pwCur" autocomplete="current-password"></div>
+<div><label>Nouveau (10 caractères min.)</label><input type="password" id="pwNew" autocomplete="new-password"></div>
+<div><label>Confirmation</label><input type="password" id="pwNew2" autocomplete="new-password"></div></div>
+<div style="margin-top:8px"><button id="pwBtn" class="sec">Changer le mot de passe</button></div><div id="pwMsg" class="hint"></div></div>
+</details></div>
+
 <div class="card" id="fw"><h2>1 · Firmware PS3 4.93</h2><div id="fwState">Vérification…</div>
 <div style="margin-top:8px"><button id="fwBtn" class="sec hidden">Télécharger le firmware</button></div></div>
 
@@ -194,7 +205,48 @@ $('go').onclick = async () => {
   } catch(e) { $('jobMsg').textContent = e.message; $('jobMsg').className='msg err'; $('go').disabled = false; }
 };
 
+
+const dot = ok => ok ? '<span class="badge ok">OK</span>' : '<span class="badge" style="background:#4a2330;color:#ffb0b0">manquant</span>';
+let COMP = null;
+async function loadComponents() {
+  try {
+    const c = COMP = await api('components');
+    const rt = c.runtime, ready = c.engine.installed && rt['runtime.elf'] && rt['libc.prx'] && rt['spu-llvm-emitter.elf'];
+    let h = '<table style="width:100%;border-collapse:collapse">';
+    const row = (a,b) => h += '<tr><td style="padding:4px 8px 4px 0;color:var(--mut)">'+a+'</td><td>'+b+'</td></tr>';
+    row('Moteur (binaire autonome)', dot(c.engine.installed) + (c.engine.info ? ' <small>'+esc(c.engine.info.engine||'')+'</small>' : ''));
+    row('Runtime PS5 (runtime.elf)', dot(rt['runtime.elf'])); row('libc.prx', dot(rt['libc.prx'])); row('Émetteur SPU LLVM', dot(rt['spu-llvm-emitter.elf']));
+    row('Dernière installation', c.installed ? esc(c.installed.tag)+' · '+esc(c.installed.time) : '—');
+    row('Source', esc(c.repo)+' / '+esc(c.asset)+(c.private_repo_token?' (jeton privé configuré)':''));
+    h += '</table>';
+    if (!c.writable.root) h += '<div class="msg err">Le dossier du site n\'est pas inscriptible par l\'utilisateur PHP : l\'installation échouera (voir README, étape droits).</div>';
+    if (!c.writable.data) h += '<div class="msg err">Le dossier data/ n\'est pas inscriptible.</div>';
+    $('comp').innerHTML = h; $('installBtn').disabled = c.busy;
+    $('pwBlock').classList.toggle('hidden', c.password_in_config);
+    if (!ready) { $('setDet').open = true; if (!c.engine.installed) $('scanBtn').disabled = true; }
+    return c;
+  } catch(e) { $('comp').innerHTML = '<span class="msg err">'+esc(e.message)+'</span>'; }
+}
+$('latestBtn').onclick = async () => {
+  $('latestInfo').textContent = 'Interrogation de GitHub…';
+  try { const r = await api('latest'); $('latestInfo').textContent = 'Dernière version : '+r.tag+' · '+(r.size/1048576).toFixed(1)+' Mo · SHA-256 '+r.sha256.slice(0,12)+'…'; }
+  catch(e) { $('latestInfo').textContent = e.message; }
+};
+$('installBtn').onclick = async () => {
+  $('installBtn').disabled = true; $('instBox').classList.remove('hidden'); $('instMsg').textContent = 'Démarrage…'; $('instMsg').className='msg'; $('instLog').textContent='';
+  try {
+    const {job} = await api('install', {});
+    pollJob(job, st => { loadComponents(); loadFw(); if (st.state==='done') $('scanBtn').disabled = false; }, {msg:$('instMsg'), log:$('instLog')});
+  } catch(e) { $('instMsg').textContent = e.message; $('instMsg').className='msg err'; $('installBtn').disabled = false; }
+};
+$('pwBtn').onclick = async () => {
+  $('pwMsg').textContent = '…';
+  try {
+    await api('password', {current:$('pwCur').value, new:$('pwNew').value, confirm:$('pwNew2').value});
+    $('pwMsg').textContent = 'Mot de passe modifié.'; ['pwCur','pwNew','pwNew2'].forEach(i => $(i).value = '');
+  } catch(e) { $('pwMsg').textContent = e.message; }
+};
 api('roots').then(r => $('roots').textContent = 'Dossiers : ' + r.roots.join(', ')).catch(()=>{});
-loadFw();
+loadComponents().then(c => { if (c && c.engine.installed) loadFw(); });
 </script>
 </body></html>

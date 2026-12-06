@@ -10,6 +10,12 @@ echo "== 1/5 Vérifications"
 [ "$(uname -m)" = "x86_64" ] || echo "!! Architecture $(uname -m) : les binaires fournis sont x86_64, lance engine/build_tools.sh (g++ requis)."
 command -v curl >/dev/null || { echo "curl est requis."; exit 1; }
 mkdir -p data/jobs data/state data/cache
+# Code de première configuration : à saisir sur la page « Première configuration » pour créer le mot de passe.
+if [ ! -f data/auth.json ] && [ ! -f data/setup-code.txt ]; then
+  (od -An -N5 -tx1 /dev/urandom | tr -d ' \n'; echo) > data/setup-code.txt 2>/dev/null || true
+  chmod 600 data/setup-code.txt 2>/dev/null || true
+fi
+[ -f data/setup-code.txt ] && echo ">>> Code de première configuration : $(cat data/setup-code.txt)   (aussi dans data/setup-code.txt)"
 
 BIN=engine-dist/ps3web-engine/ps3web-engine
 TARBALL=$(ls ps3web-engine-linux-x86_64*.tar.gz 2>/dev/null | head -n1 || true)

@@ -12,7 +12,7 @@ function cfg(): array {
 
 function python(): string {
     $p = realpath(__DIR__ . '/../.venv/bin/python');
-    if (!$p) { fail('Environnement Python absent : lance setup.sh (voir README).', 500); }
+    if (!$p) { fail('Moteur non installé : ouvre « Paramètres → Composants » et clique sur Installer (ou lance setup.sh).', 503); }
     return $p;
 }
 
@@ -36,12 +36,6 @@ function fail(string $msg, int $code = 400): void {
     exit;
 }
 
-function is_private_ip(string $ip): bool {
-    if ($ip === '::1' || $ip === '127.0.0.1') { return true; }
-    return (bool)filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
-        && !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
-}
-
 function start_session(): void {
     if (session_status() === PHP_SESSION_NONE) {
         session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict',
@@ -50,16 +44,69 @@ function start_session(): void {
     }
 }
 
+function client_ip(): string { return (string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'); }
+
+/** Écriture atomique, lisible uniquement par l'utilisateur PHP. */
+function write_private(string $path, string $content): void {
+    $dir = dirname($path);
+    if (!is_dir($dir) && !@mkdir($dir, 0700, true)) { throw new RuntimeException("Dossier non inscriptible : $dir"); }
+    $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (@file_put_contents($tmp, $content, LOCK_EX) === false) {
+        throw new RuntimeException("Écriture impossible dans $dir : donne les droits à l'utilisateur PHP sur le dossier data/.");
+    }
+    @chmod($tmp, 0600);
+    if (!@rename($tmp, $path)) { @unlink($tmp); throw new RuntimeException("Écriture impossible : $path"); }
+}
+
+/** Hash du mot de passe : config.php (prioritaire) ou data/auth.json (créé au premier démarrage). */
+function password_hash_value(): string {
+    $h = (string)(cfg()['password_hash'] ?? '');
+    if ($h !== '') { return $h; }
+    $f = DATA . '/auth.json';
+    $j = is_file($f) ? json_decode((string)file_get_contents($f), true) : null;
+    return is_array($j) ? (string)($j['hash'] ?? '') : '';
+}
+
+function password_is_managed_by_config(): bool { return (string)(cfg()['password_hash'] ?? '') !== ''; }
+
+/** Limitation des essais par IP : 5 échecs => blocage 5 minutes. */
+function throttle_check(string $bucket): ?int {
+    $f = DATA . "/throttle-$bucket.json";
+    $j = is_file($f) ? json_decode((string)file_get_contents($f), true) : [];
+    $e = is_array($j) ? ($j[client_ip()] ?? null) : null;
+    if ($e && $e[0] >= 5 && time() - $e[1] < 300) { return 300 - (time() - $e[1]); }
+    return null;
+}
+function throttle_fail(string $bucket): void {
+    $f = DATA . "/throttle-$bucket.json";
+    $j = is_file($f) ? json_decode((string)file_get_contents($f), true) : [];
+    $j = is_array($j) ? $j : [];
+    $ip = client_ip();
+    $e = $j[$ip] ?? [0, time()];
+    if (time() - $e[1] >= 300) { $e = [0, time()]; }
+    $j[$ip] = [$e[0] + 1, time()];
+    foreach ($j as $k => $v) { if (time() - $v[1] > 3600) { unset($j[$k]); } }
+    try { write_private($f, json_encode($j)); } catch (Throwable $t) {}
+}
+function throttle_reset(string $bucket): void {
+    $f = DATA . "/throttle-$bucket.json";
+    $j = is_file($f) ? json_decode((string)file_get_contents($f), true) : [];
+    if (is_array($j) && isset($j[client_ip()])) { unset($j[client_ip()]); try { write_private($f, json_encode($j)); } catch (Throwable $t) {} }
+}
+
+/**
+ * Contrôle d'accès. Aucun mot de passe défini => seule la page de première configuration est accessible.
+ * $api = true : répond en JSON ; sinon redirige (setup.php / login.php).
+ */
 function require_access(bool $api = true): void {
     start_session();
-    $hash = (string)(cfg()['password_hash'] ?? '');
-    if ($hash === '') {
-        if (!is_private_ip($_SERVER['REMOTE_ADDR'] ?? '')) {
-            fail('Accès refusé : sans mot de passe, seul le réseau local est autorisé.', 403);
-        }
-    } elseif (empty($_SESSION['auth'])) {
+    if (password_hash_value() === '') {
+        if ($api) { fail('Première configuration requise : ouvre le site dans le navigateur pour créer le mot de passe.', 403); }
+        header('Location: setup.php'); exit;
+    }
+    if (empty($_SESSION['auth'])) {
         if ($api) { fail('Authentification requise.', 401); }
-        return;
+        header('Location: login.php'); exit;
     }
     if (empty($_SESSION['csrf'])) { $_SESSION['csrf'] = bin2hex(random_bytes(16)); }
 }
@@ -90,17 +137,22 @@ function allowed_path(string $path, bool $dir = true): string {
     fail('Chemin hors des dossiers autorisés.', 403);
 }
 
-function run_py(array $args, int $timeout = 120): array {
+function engine_installed(): bool {
+    $bin = __DIR__ . '/../engine-dist/ps3web-engine/ps3web-engine';
+    return (is_file($bin) && is_executable($bin)) || (bool)realpath(__DIR__ . '/../.venv/bin/python');
+}
+
+function run_py(array $args, int $timeout = 120, bool $soft = false): ?array {
     $cmd = engine_cmd($args);
     $env = ['RECOMPILER_DATA' => realpath(DATA) . '/state', 'RECOMPILER_LANG' => cfg()['lang'] ?? 'fr-FR',
             'HOME' => realpath(DATA), 'PATH' => '/usr/bin:/bin'];
     @mkdir($env['RECOMPILER_DATA'], 0700, true);
     $p = proc_open('timeout ' . (int)$timeout . ' ' . $cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, ENGINE, $env);
-    if (!is_resource($p)) { fail('Impossible de lancer Python.', 500); }
+    if (!is_resource($p)) { if ($soft) { return null; } fail('Impossible de lancer le moteur.', 500); }
     $out = stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]);
     fclose($pipes[1]); fclose($pipes[2]); proc_close($p);
     $j = json_decode((string)$out, true);
-    if (!is_array($j)) { fail('Réponse Python invalide : ' . substr(trim($err ?: (string)$out), -400), 500); }
+    if (!is_array($j)) { if ($soft) { return null; } fail('Réponse du moteur invalide : ' . substr(trim($err ?: (string)$out), -400), 500); }
     return $j;
 }
 
@@ -135,4 +187,64 @@ function spawn(array $args, string $dir): void {
     $cmd .= ' > ' . escapeshellarg("$dir/stdout.txt") . ' 2>&1 & echo $!';
     $pid = (int)trim((string)shell_exec($cmd));
     file_put_contents("$dir/pid", (string)$pid);
+}
+
+
+/** Lance une commande shell en arrière-plan ; mémorise le PID dans $dir/pid. */
+function spawn_raw(string $cmd, string $dir): void {
+    $full = 'cd ' . escapeshellarg((string)realpath(DATA)) . ' && HOME=' . escapeshellarg((string)realpath(DATA))
+        . ' nohup ' . $cmd . ' > ' . escapeshellarg("$dir/stdout.txt") . ' 2>&1 & echo $!';
+    file_put_contents("$dir/pid", (string)(int)trim((string)shell_exec($full)));
+}
+
+function http_get(string $url, array $headers = []): string {
+    if (!preg_match('#^https?://#i', $url)) { throw new RuntimeException('URL invalide.'); }
+    $headers[] = 'User-Agent: ps3web-installer';
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 25,
+            CURLOPT_HTTPHEADER => $headers, CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS]);
+        $body = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE); $err = curl_error($ch); curl_close($ch);
+        if ($body === false) { throw new RuntimeException("Connexion à GitHub impossible : $err"); }
+        if ($code >= 400) { throw new RuntimeException("GitHub a répondu HTTP $code" . ($code === 404 ? ' (aucune release publiée, ou dépôt privé sans jeton)' : '')); }
+        return (string)$body;
+    }
+    $ctx = stream_context_create(['http' => ['header' => implode("\r\n", $headers), 'timeout' => 25, 'ignore_errors' => true]]);
+    $body = @file_get_contents($url, false, $ctx);
+    if ($body === false) { throw new RuntimeException('Connexion à GitHub impossible.'); }
+    $status = (int)(preg_match('#HTTP/\S+ (\d+)#', $http_response_header[0] ?? '', $m) ? $m[1] : 0);
+    if ($status >= 400) { throw new RuntimeException("GitHub a répondu HTTP $status"); }
+    return $body;
+}
+
+/** Dernière release du dépôt configuré : tag, URL de l'asset, empreinte SHA-256 (champ digest ou fichier .sha256). */
+function release_info(): array {
+    $repo = (string)(cfg()['github_repo'] ?? '');
+    if (!preg_match('#^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$#', $repo)) { fail('github_repo invalide dans config.php.', 500); }
+    $api = rtrim((string)(cfg()['github_api'] ?? 'https://api.github.com'), '/');
+    $tok = (string)(cfg()['github_token'] ?? '');
+    $h = ['Accept: application/vnd.github+json'];
+    if ($tok !== '') { $h[] = 'Authorization: Bearer ' . $tok; }
+    try {
+        $rel = json_decode(http_get("$api/repos/$repo/releases/latest", $h), true);
+    } catch (Throwable $t) { fail($t->getMessage(), 502); }
+    if (!is_array($rel) || empty($rel['tag_name'])) { fail('Réponse GitHub invalide.', 502); }
+    $name = (string)(cfg()['asset_name'] ?? '');
+    $asset = null; $sumAsset = null;
+    foreach ($rel['assets'] ?? [] as $a) {
+        if (($a['name'] ?? '') === $name) { $asset = $a; }
+        if (($a['name'] ?? '') === $name . '.sha256') { $sumAsset = $a; }
+    }
+    if (!$asset) { fail("La release {$rel['tag_name']} ne contient pas le fichier $name.", 404); }
+    $sha = '';
+    if (!empty($asset['digest']) && preg_match('/^sha256:([0-9a-f]{64})$/', (string)$asset['digest'], $m)) { $sha = $m[1]; }
+    if ($sha === '' && $sumAsset) {
+        $u = $tok !== '' ? ($sumAsset['url'] ?? '') : ($sumAsset['browser_download_url'] ?? '');
+        try { $txt = http_get((string)$u, $tok !== '' ? ['Authorization: Bearer ' . $tok, 'Accept: application/octet-stream'] : []); } catch (Throwable $t) { $txt = ''; }
+        if (preg_match('/\b([0-9a-f]{64})\b/i', $txt, $m)) { $sha = strtolower($m[1]); }
+    }
+    if ($sha === '') { fail("Empreinte SHA-256 introuvable pour $name : joins un fichier $name.sha256 à la release (installation refusée sans vérification).", 422); }
+    return ['tag' => (string)$rel['tag_name'], 'name' => $name, 'size' => (int)($asset['size'] ?? 0),
+            'url' => (string)($asset['browser_download_url'] ?? ''), 'api_url' => (string)($asset['url'] ?? ''), 'sha256' => $sha,
+            'published' => (string)($rel['published_at'] ?? '')];
 }
