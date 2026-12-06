@@ -9,7 +9,7 @@ Port Linux + interface PHP de PS3-TO-PS5-RECOMPILER-STUDIO (Michele Media, GPL-2
   (GitHub calcule aussi l'empreinte tout seul ; sinon joins un fichier `ps3web-engine-linux-x86_64.sha256`.)
 
 ## Utilisation
-Copie `public/` sur le NAS (Web Station), ouvre le site, crée le mot de passe, puis **⚙ Paramètres** : un bouton télécharge chaque binaire
+Copie le dépôt (index.php à la racine) sur le NAS (Web Station), ouvre le site, crée le mot de passe, puis **⚙ Paramètres** : un bouton télécharge chaque binaire
 dans `bin/`. Le moteur vient de cette release ; `runtime.elf`, `libc.prx` et `spu-llvm-emitter.elf` sont extraits en PHP de la release
 officielle de Michele Media (SHA-256 vérifiés).
 

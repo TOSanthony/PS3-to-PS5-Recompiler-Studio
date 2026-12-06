@@ -6,7 +6,7 @@ return [
     'roots' => [
         '/volume1/games',
     ],
-    // Le mot de passe se crée au premier démarrage (page « Première configuration ») et est stocké hashé dans data/auth.json.
+    // Le mot de passe se crée au premier démarrage (page « Première configuration ») et est stocké hashé dans data/auth.php.
     // Facultatif : forcer un hash ici (prioritaire ; le changement depuis l'interface est alors désactivé).
     // php -r "echo password_hash('ton-mot-de-passe', PASSWORD_DEFAULT);"
     'password_hash' => '',

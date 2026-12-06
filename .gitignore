@@ -1,8 +1,10 @@
 # Générés / binaires (téléchargés depuis Paramètres, jamais commités)
-bin/
+bin/*
+!bin/.htaccess
 data/*
 !data/.gitkeep
+!data/.htaccess
 bin-release/
 .build/
 __pycache__/
-public/config.local.php
+config.local.php

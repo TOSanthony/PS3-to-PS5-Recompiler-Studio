@@ -16,7 +16,7 @@ if ($allowed && $_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($pw !== $pw2) { $err = 'Les deux mots de passe sont différents.'; }
     else {
         try {
-            write_private(DATA . '/auth.json', json_encode(['hash' => password_hash($pw, PASSWORD_DEFAULT), 'created' => date('c')]));
+            auth_write($pw, ['created' => date('c')]);
             session_regenerate_id(true); $_SESSION['auth'] = true; $_SESSION['csrf'] = bin2hex(random_bytes(16));
             header('Location: index.php'); exit;
         } catch (Throwable $t) { $err = $t->getMessage(); }

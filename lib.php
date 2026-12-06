@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-const DATA = __DIR__ . '/../data';
-const BIN = __DIR__ . '/../bin';
+const DATA = __DIR__ . '/data';
+const BIN = __DIR__ . '/bin';
 
 function cfg(): array {
     static $c = null;
@@ -76,13 +76,19 @@ function write_private(string $path, string $content): void {
     if (!@rename($tmp, $path)) { @unlink($tmp); throw new RuntimeException("Écriture impossible : $path"); }
 }
 
-/** Hash du mot de passe : config.php (prioritaire) ou data/auth.json (créé au premier démarrage). */
+/** Hash du mot de passe : config.php (prioritaire) ou data/auth.php (créé au premier démarrage). */
 function password_hash_value(): string {
     $h = (string)(cfg()['password_hash'] ?? '');
     if ($h !== '') { return $h; }
-    $f = DATA . '/auth.json';
-    $j = is_file($f) ? json_decode((string)file_get_contents($f), true) : null;
+    $f = DATA . '/auth.php';
+    $j = null;
+    if (is_file($f)) { $raw = (string)file_get_contents($f); $j = json_decode(substr($raw, (int)strpos($raw, "\n") + 1), true); }
     return is_array($j) ? (string)($j['hash'] ?? '') : '';
+}
+
+/** Écrit le hash dans data/auth.php : l'en-tête PHP empêche toute lecture via le web, même sans .htaccess (nginx). */
+function auth_write(string $password, array $extra = []): void {
+    write_private(DATA . '/auth.php', "<?php http_response_code(404); exit; ?>\n" . json_encode(['hash' => password_hash($password, PASSWORD_DEFAULT)] + $extra));
 }
 
 function password_is_managed_by_config(): bool { return (string)(cfg()['password_hash'] ?? '') !== ''; }

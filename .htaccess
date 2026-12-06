@@ -1,0 +1,5 @@
+# Apache / Web Station (Apache). Sous nginx, ces règles sont ignorées : voir README.
+Options -Indexes
+RedirectMatch 404 ^/(data|engine|tools|docs|bin-release)(/|$)
+RedirectMatch 404 ^/(lib|components|carchive|style\.inc)\.php$
+RedirectMatch 404 ^/(config\.local\.php|README\.md|LICENSE|\.git.*)$

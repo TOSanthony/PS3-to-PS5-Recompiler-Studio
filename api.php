@@ -31,7 +31,7 @@ case 'settings':
     echo json_encode(run_py(['settings']), JSON_UNESCAPED_UNICODE); break;
 
 case 'components':
-    $root = realpath(__DIR__ . '/..');
+    $root = __DIR__;
     $ver = (($_GET['info'] ?? '') === '1' && engine_installed()) ? run_py(['version'], 30, true) : null;
     echo json_encode([
         'components' => components_status(),
@@ -68,7 +68,7 @@ case 'password':
     $new = (string)($in['new'] ?? '');
     if (strlen($new) < 10) { fail('Le nouveau mot de passe doit faire au moins 10 caractères.'); }
     if ($new !== (string)($in['confirm'] ?? '')) { fail('Les deux mots de passe sont différents.'); }
-    try { write_private(DATA . '/auth.json', json_encode(['hash' => password_hash($new, PASSWORD_DEFAULT), 'changed' => date('c')])); }
+    try { auth_write($new, ['changed' => date('c')]); }
     catch (Throwable $t) { fail($t->getMessage(), 500); }
     throttle_reset('login'); session_regenerate_id(true);
     echo json_encode(['ok' => true]); break;
