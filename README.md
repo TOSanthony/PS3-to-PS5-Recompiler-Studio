@@ -9,7 +9,7 @@ Tu fournis tes propres dumps ; le firmware PS3 4.93 est téléchargé chez Sony 
 1. Copie le dépôt sur le NAS (ex. `/volume1/web/ps3web`) : zip GitHub ou `git clone`.
 2. Web Station : crée un portail dont la **racine est le dossier du dépôt** (là où se trouve `index.php`) (PHP 7.4+ ; extensions `curl` et `zlib` ; fonctions `proc_open` et `shell_exec` autorisées).
 3. Dans File Station, donne les droits de lecture/écriture au compte **http** sur le dossier du site (pour que PHP crée `bin/` et `data/`)
-   et sur tes dossiers de jeux. Édite `config.php` : `roots` = tes dossiers de jeux.
+   et sur tes dossiers de jeux. Choisis ensuite tes dossiers de jeux depuis le site (bouton « Choisir un dossier ») ou, à défaut, dans `config.php` (`roots`).
    Sous **nginx**, les `.htaccess` sont ignorés : bloque `data/`, `engine/`, `tools/`, `docs/`, `lib.php`, `components.php`, `carchive.php` (le hash du mot de passe est de toute façon dans `data/auth.php`, illisible via le web).
 4. Ouvre le site (en local ou via ton reverse proxy) : la page *Première configuration* te fait créer le mot de passe. Fais-le tout de suite : tant qu'il n'existe pas, le premier visiteur peut le créer.
 5. **⚙ Paramètres** liste les 4 fichiers binaires requis, chacun avec son bouton **Télécharger** (ou « Tout télécharger ») :

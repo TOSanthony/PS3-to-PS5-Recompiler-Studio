@@ -46,7 +46,42 @@ $in = $post ? (json_decode((string)file_get_contents('php://input'), true) ?: []
 
 switch ($a) {
 case 'roots':
-    echo json_encode(['roots' => roots()], JSON_UNESCAPED_UNICODE); break;
+    $cfgRoots = array_map(static fn($r) => (string)realpath($r), cfg()['roots']);
+    echo json_encode(['roots' => roots(), 'removable' => array_values(array_diff(array_map(static fn($r) => (string)realpath($r), user_roots()), $cfgRoots))], JSON_UNESCAPED_UNICODE); break;
+
+case 'browse':                                         // explorateur de dossiers du NAS
+    $path = (string)($_GET['path'] ?? '');
+    if ($path === '' || $path === '/') {
+        echo json_encode(['path' => '/', 'parent' => null, 'dirs' => array_map(static fn($b) => ['name' => $b, 'path' => $b], browse_bases()), 'allowed' => false], JSON_UNESCAPED_UNICODE); break;
+    }
+    $rp = realpath($path);
+    if ($rp === false || !is_dir($rp) || !under_bases($rp)) { fail('Dossier inaccessible.', 403); }
+    $dirs = [];
+    foreach (@scandir($rp) ?: [] as $n) {
+        if ($n === '.' || $n === '..' || $n[0] === '.' || $n[0] === '@' || $n === '#recycle' || $n === '#snapshot') { continue; }
+        $c = $rp . '/' . $n;
+        if (is_dir($c) && !is_link($c)) { $dirs[] = ['name' => $n, 'path' => $c]; }
+    }
+    $par = dirname($rp);
+    $inBases = in_array($rp, browse_bases(), true);
+    echo json_encode(['path' => $rp, 'parent' => $inBases ? '/' : $par, 'dirs' => $dirs, 'allowed' => in_array($rp, roots(), true),
+                      'readable' => is_readable($rp), 'writable' => is_writable($rp)], JSON_UNESCAPED_UNICODE); break;
+
+case 'roots_add':
+    if (!$post) { fail('POST requis.', 405); }
+    $rp = realpath((string)($in['path'] ?? ''));
+    if ($rp === false || !is_dir($rp) || $rp === '/' || !under_bases($rp) || count(explode('/', trim($rp, '/'))) < 2) { fail('Choisis un dossier à l\'intérieur d\'un volume (ex. /volume1/jeux).'); }
+    $list = user_roots();
+    if (!in_array($rp, $list, true)) { $list[] = $rp; }
+    write_private(DATA . '/roots.json', json_encode(array_values($list), JSON_UNESCAPED_UNICODE));
+    echo json_encode(['ok' => true, 'roots' => roots()]); break;
+
+case 'roots_remove':
+    if (!$post) { fail('POST requis.', 405); }
+    $x = (string)($in['path'] ?? '');
+    $list = array_values(array_filter(user_roots(), static fn($r) => $r !== $x && realpath($r) !== $x));
+    write_private(DATA . '/roots.json', json_encode($list, JSON_UNESCAPED_UNICODE));
+    echo json_encode(['ok' => true, 'roots' => roots()]); break;
 
 case 'settings':
     echo json_encode(run_py(['settings']), JSON_UNESCAPED_UNICODE); break;

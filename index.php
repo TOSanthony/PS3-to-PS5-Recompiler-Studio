@@ -51,7 +51,14 @@ pre{background:#0b0f19;border:1px solid var(--line);border-radius:8px;padding:10
 <div style="margin-top:8px"><button id="fwBtn" class="sec hidden">Télécharger le firmware</button></div></div>
 
 <div class="card"><h2>2 · Jeux PS3 trouvés</h2>
-<div style="display:flex;gap:8px;margin-bottom:10px"><button id="scanBtn" class="sec">Rechercher les dumps</button><span id="roots" class="hint" style="align-self:center"></span></div>
+<div style="display:flex;gap:8px;margin-bottom:10px"><button id="scanBtn" class="sec">Rechercher les dumps</button><button id="pickBtn" class="sec" type="button">Choisir un dossier</button></div>
+<div id="rootsList" class="hint" style="margin-bottom:8px"></div>
+<div id="picker" class="hidden" style="border:1px solid var(--bd,#333);border-radius:8px;padding:10px;margin-bottom:10px">
+ <div class="hint" id="pickPath" style="word-break:break-all;margin-bottom:6px"></div>
+ <div id="pickList" style="max-height:260px;overflow:auto"></div>
+ <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button id="pickAdd" type="button">Ajouter ce dossier</button><button id="pickClose" type="button" class="sec">Fermer</button></div>
+ <div class="hint" id="pickMsg"></div>
+</div>
 <div id="games"><span class="hint">Clique sur « Rechercher les dumps ».</span></div></div>
 
 <div class="card hidden" id="cfg"><h2>3 · Préparer <span id="cfgName"></span></h2>
@@ -301,7 +308,38 @@ $('pwBtn').onclick = async () => {
     $('pwMsg').textContent = 'Mot de passe modifié.'; ['pwCur','pwNew','pwNew2'].forEach(i => $(i).value = '');
   } catch(e) { $('pwMsg').textContent = e.message; }
 };
-api('roots').then(r => $('roots').textContent = 'Dossiers : ' + r.roots.join(', ')).catch(()=>{});
+
+// ---------- Dossiers du NAS : liste et explorateur ----------
+let PICK = null;
+async function loadRoots() {
+  try {
+    const r = await api('roots');
+    $('rootsList').innerHTML = 'Dossiers analysés : ' + (r.roots.length ? r.roots.map(x => '<code>' + esc(x) + '</code>' + (r.removable.includes(x) ? ' <a href="#" data-rm="' + esc(x) + '" style="color:var(--err)">retirer</a>' : '')).join(' · ') : 'aucun');
+    $('rootsList').querySelectorAll('[data-rm]').forEach(a => a.onclick = async ev => { ev.preventDefault(); await api('roots_remove', {path: a.dataset.rm}); loadRoots(); });
+  } catch(e) {}
+}
+async function browse(path) {
+  $('pickMsg').textContent = '';
+  try {
+    const r = await api('browse', undefined, '&path=' + encodeURIComponent(path || '/')); PICK = r;
+    $('pickPath').textContent = r.path === '/' ? 'Volumes du NAS' : r.path;
+    let h = r.parent !== null ? '<div class="game" style="cursor:pointer" data-go="' + esc(r.parent) + '"><div class="t"><b>⬆ Dossier parent</b></div></div>' : '';
+    h += r.dirs.map(d => '<div class="game" style="cursor:pointer" data-go="' + esc(d.path) + '"><div class="t"><b>📁 ' + esc(d.name) + '</b></div></div>').join('');
+    if (!r.dirs.length) h += '<span class="hint">Aucun sous-dossier.</span>';
+    $('pickList').innerHTML = h;
+    $('pickList').querySelectorAll('[data-go]').forEach(d => d.onclick = () => browse(d.dataset.go));
+    $('pickAdd').disabled = r.path === '/' || r.allowed; $('pickAdd').textContent = r.allowed ? 'Déjà analysé' : 'Ajouter ce dossier';
+    if (r.path !== '/' && !r.readable) $('pickMsg').textContent = 'Attention : PHP (compte http) ne peut pas lire ce dossier. Donne-lui les droits dans File Station.';
+  } catch(e) { $('pickMsg').textContent = e.message; }
+}
+$('pickBtn').onclick = () => { $('picker').classList.toggle('hidden'); if (!$('picker').classList.contains('hidden')) browse('/'); };
+$('pickClose').onclick = () => $('picker').classList.add('hidden');
+$('pickAdd').onclick = async () => {
+  if (!PICK) return;
+  try { await api('roots_add', {path: PICK.path}); await loadRoots(); $('picker').classList.add('hidden'); $('scanBtn').click(); }
+  catch(e) { $('pickMsg').textContent = e.message; }
+};
+loadRoots();
 // ---------- Contenu supplémentaire : PKG, vérification, compatibilité, patchs, audio ----------
 const BUSY = (b, v) => { b.disabled = v; };
 function parentDir(p) { return p.replace(/\/+$/, '').replace(/\/[^\/]*$/, '') || '/'; }

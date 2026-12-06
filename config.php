@@ -6,6 +6,8 @@ return [
     'roots' => [
         '/volume1/games',
     ],
+    // Facultatif : dossiers de départ de l'explorateur « Choisir un dossier » (par défaut : /volume1, /volume2…).
+    // 'browse_bases' => ['/mnt/disque'],
     // Le mot de passe se crée au premier démarrage (page « Première configuration ») et est stocké hashé dans data/auth.php.
     // Facultatif : forcer un hash ici (prioritaire ; le changement depuis l'interface est alors désactivé).
     // php -r "echo password_hash('ton-mot-de-passe', PASSWORD_DEFAULT);"

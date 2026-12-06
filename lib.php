@@ -142,13 +142,33 @@ function check_csrf(): void {
     }
 }
 
+/** Dossiers ajoutés depuis l'interface (data/roots.json). */
+function user_roots(): array {
+    $f = DATA . '/roots.json';
+    $j = is_file($f) ? json_decode((string)file_get_contents($f), true) : null;
+    return is_array($j) ? array_values(array_filter($j, 'is_string')) : [];
+}
+
 function roots(): array {
     $out = [];
-    foreach (cfg()['roots'] as $r) {
+    foreach (array_merge(cfg()['roots'], user_roots()) as $r) {
         $rp = realpath($r);
         if ($rp !== false && is_dir($rp)) { $out[] = rtrim($rp, '/'); }
     }
-    return $out;
+    return array_values(array_unique($out));
+}
+
+/** Points de départ de l'explorateur de dossiers : volumes du NAS (/volume1, /volume2…) et dossiers déjà autorisés. */
+function browse_bases(): array {
+    $b = [];
+    foreach (glob('/volume*', GLOB_ONLYDIR) ?: [] as $v) { $rp = realpath($v); if ($rp !== false) { $b[] = rtrim($rp, '/'); } }
+    foreach ((array)(cfg()['browse_bases'] ?? []) as $v) { $rp = realpath((string)$v); if ($rp !== false && is_dir($rp)) { $b[] = rtrim($rp, '/'); } }
+    return array_values(array_unique(array_merge($b, roots())));
+}
+
+function under_bases(string $rp): bool {
+    foreach (browse_bases() as $b) { if ($rp === $b || strncmp($rp, $b . '/', strlen($b) + 1) === 0) { return true; } }
+    return false;
 }
 
 /** Retourne le chemin réel s'il se trouve sous une racine autorisée, sinon arrête avec une erreur. */
