@@ -4,8 +4,8 @@ require __DIR__ . '/lib.php';
 start_session();
 if (password_hash_value() !== '') { header('Location: ' . (empty($_SESSION['auth']) ? 'login.php' : 'index.php')); exit; }
 
-// Création du mot de passe : uniquement depuis le réseau local, en direct (pas via un reverse proxy / Internet).
-$allowed = is_private_ip(client_ip()) && !behind_proxy();
+// Création du mot de passe : possible en local comme via un reverse proxy / Internet (le premier arrivé le crée : crée-le dès la mise en ligne).
+$allowed = true;
 $err = '';
 if (empty($_SESSION['csrf'])) { $_SESSION['csrf'] = bin2hex(random_bytes(16)); }
 

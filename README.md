@@ -11,7 +11,7 @@ Tu fournis tes propres dumps ; le firmware PS3 4.93 est téléchargé chez Sony 
 3. Dans File Station, donne les droits de lecture/écriture au compte **http** sur le dossier du site (pour que PHP crée `bin/` et `data/`)
    et sur tes dossiers de jeux. Édite `config.php` : `roots` = tes dossiers de jeux.
    Sous **nginx**, les `.htaccess` sont ignorés : bloque `data/`, `engine/`, `tools/`, `docs/`, `lib.php`, `components.php`, `carchive.php` (le hash du mot de passe est de toute façon dans `data/auth.php`, illisible via le web).
-4. Ouvre le site **depuis ton réseau local** (adresse IP du NAS) : la page *Première configuration* te fait créer le mot de passe.
+4. Ouvre le site (en local ou via ton reverse proxy) : la page *Première configuration* te fait créer le mot de passe. Fais-le tout de suite : tant qu'il n'existe pas, le premier visiteur peut le créer.
 5. **⚙ Paramètres** liste les 4 fichiers binaires requis, chacun avec son bouton **Télécharger** (ou « Tout télécharger ») :
    | Fichier dans `bin/` | Source |
    | --- | --- |
@@ -26,7 +26,7 @@ Binaire du moteur : il est reconstruit avec `tools/build_engine.sh` (mainteneur 
 
 ## Utilisation
 Ouvre le site → « Rechercher les dumps » → « Configurer » → « Préparer le jeu ». Le journal s'affiche en direct.
-Le mot de passe est obligatoire : créé au premier démarrage (uniquement depuis le réseau local, hors reverse proxy), hashé dans `data/auth.php`, 5 essais puis blocage de 5 minutes par IP. Il se change dans ⚙ Paramètres.
+Le mot de passe est obligatoire : créé au premier démarrage (en local ou via le proxy ; le premier arrivé le crée), hashé dans `data/auth.php`, 5 essais puis blocage de 5 minutes par IP. Il se change dans ⚙ Paramètres.
 
 Le moteur est aussi utilisable seul : `RECOMPILER_NATIVE=bin bin/ps3web-engine scan /volume1/games` (voir `engine/web_api.py`).
 
