@@ -248,6 +248,7 @@ function components_status(): array {
             $row['tag'] = $meta[$id]['tag'] ?? null;
             $row['latest'] = $rel ? $rel['tag'] : null;
             $row['update'] = $row['installed'] && $rel && ($meta[$id]['sha256'] ?? '') !== $rel['sha256'];
+            if ($id === 'engine' && $row['installed'] && engine_version() < ENGINE_MIN) { $row['update'] = true; $row['latest'] = $row['latest'] ?: 'v' . number_format(ENGINE_MIN, 1); }
         }
         $out[] = $row;
     }

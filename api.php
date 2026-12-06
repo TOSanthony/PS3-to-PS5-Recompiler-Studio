@@ -37,6 +37,9 @@ header('Cache-Control: no-store');
 if (in_array($a, ['settings', 'scan', 'fw_status', 'fw_download', 'start', 'pkg_list', 'pkg_import', 'verify', 'compat', 'compat_refresh', 'recommend', 'patch_catalog', 'patch_list', 'patch_save', 'audio_preview', 'audio_export', 'pkg_make'], true) && !engine_installed()) {
     fail('Moteur non installé : ouvre « Paramètres » et télécharge-le.', 503);
 }
+if (in_array($a, ['pkg_list', 'pkg_import', 'verify', 'compat', 'compat_refresh', 'recommend', 'patch_catalog', 'patch_list', 'patch_save', 'audio_preview', 'audio_export', 'pkg_make'], true)) {
+    require_engine_version();
+}
 if ($a === 'start' && !runtime_ready()) {
     fail('Runtime PS5 incomplet : ouvre « Paramètres » et télécharge les fichiers manquants.', 503);
 }
@@ -173,6 +176,7 @@ case 'start':
         if (!empty($in['art'][$k])) { $spec['art'] = (object)array_merge((array)($spec['art'] ?? []), [$k => allowed_path((string)$in['art'][$k], false)]); }
     }
     if (!empty($in['make_pkg'])) {
+        require_engine_version();
         if (!is_file(BIN . '/ps5-dump-forge')) { fail('Pour créer le PKG, télécharge d\'abord « ps5-dump-forge » dans ⚙ Paramètres.', 503); }
         $spec['make_pkg'] = true;
         $spec['kraken'] = in_array($in['kraken'] ?? 'fast', ['fast', 'balanced', 'smallest', 'stored'], true) ? $in['kraken'] : 'fast';

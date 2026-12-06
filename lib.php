@@ -12,6 +12,31 @@ function cfg(): array {
 
 function engine_path(): string { return BIN . '/ps3web-engine'; }
 
+const ENGINE_MIN = 1.2;
+
+/** Version du moteur installé (ex. 1.2), mise en cache selon la taille/date du fichier ; 0.0 si inconnue. */
+function engine_version(): float {
+    if (!engine_installed()) { return 0.0; }
+    $f = engine_path(); clearstatcache(true, $f);
+    $key = filesize($f) . ':' . filemtime($f);
+    $cache = DATA . '/state/engine-version.json';
+    $c = is_file($cache) ? json_decode((string)file_get_contents($cache), true) : null;
+    if (is_array($c) && ($c['key'] ?? '') === $key) { return (float)$c['ver']; }
+    $r = run_py(['version'], 30, true);
+    $ver = 0.0;
+    if (is_array($r) && preg_match('/(\d+\.\d+)\s*$/', (string)($r['engine'] ?? ''), $m)) { $ver = (float)$m[1]; }
+    @mkdir(DATA . '/state', 0700, true);
+    @write_private($cache, json_encode(['key' => $key, 'ver' => $ver]));
+    return $ver;
+}
+
+function require_engine_version(float $min = ENGINE_MIN): void {
+    $v = engine_version();
+    if ($v < $min) {
+        fail('Le moteur installé est trop ancien (v' . ($v > 0 ? number_format($v, 1) : '?') . ', v' . number_format($min, 1) . ' requise) : ouvre ⚙ Paramètres et clique « Mettre à jour » (ou « Retélécharger ») sur le moteur.', 409);
+    }
+}
+
 function engine_installed(): bool { return is_file(engine_path()) && is_executable(engine_path()); }
 
 function runtime_ready(): bool {
@@ -204,7 +229,8 @@ function job_state(string $dir): array {
     $s = is_array($s) ? $s : ['state' => 'running', 'message' => 'Démarrage…'];
     $pid = is_file("$dir/pid") ? (int)file_get_contents("$dir/pid") : 0;
     if ($s['state'] === 'running' && $pid && !pid_alive($pid)) {
-        $s = ['state' => 'error', 'message' => 'Le processus s\'est arrêté de façon inattendue (voir le journal).'];
+        $empty = !is_file("$dir/log.txt") || filesize("$dir/log.txt") === 0;
+        $s = ['state' => 'error', 'message' => 'Le processus s\'est arrêté de façon inattendue' . ($empty ? ' (journal vide : le moteur est peut-être trop ancien, mets-le à jour dans ⚙ Paramètres).' : ' (voir le journal).')];
     }
     return $s;
 }
