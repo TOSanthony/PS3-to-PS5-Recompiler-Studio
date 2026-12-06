@@ -1,0 +1,10 @@
+.venv/
+.uv/
+.restore-venv/
+__pycache__/
+data/*
+!data/.gitkeep
+engine/assets/native/runtime.elf
+engine/assets/native/libc.prx
+engine/assets/native/spu-llvm-emitter.elf
+public/config.local.php

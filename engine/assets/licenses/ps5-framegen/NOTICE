@@ -1,0 +1,4 @@
+ps5-framegen by swordpdf, GPL-3.0-or-later.
+https://github.com/Swordpdf/ps5-framegen/tree/64362101757cdd6f7df9eeb984cb53f03f1fbfca
+AMD FidelityFX shaders: see LICENSE.txt.
+Local changes: check Vulkan memory binding results.

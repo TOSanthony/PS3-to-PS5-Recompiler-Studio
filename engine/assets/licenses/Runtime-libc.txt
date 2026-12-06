@@ -1,0 +1,7 @@
+sce_module/libc.prx
+
+Generated runtime module from ps5-native-app-boilerplate by BlackBearReloaded.
+Copyright (C) 2026 BlackBearReloaded. Licensed under GPL-3.0-or-later.
+The SHA-256 of the packaged module is
+e6ff45d16adf687855cc3b33b0c8a4132b6504360b221e0a34c7e99fb3ba0036.
+The GPL version 3 license text accompanies this notice in ATRAC9-GPL-3.0.txt.

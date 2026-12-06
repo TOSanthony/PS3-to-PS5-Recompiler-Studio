@@ -1,0 +1,8 @@
+{
+  "sha256": "9c08a8dbb37ad44c7a0f2e27d81792cdf1e9daaf40e6e9383f7f64248b5c57aa",
+  "core_parent_sha256": "2a5f18ca5e30b50367e6ad5cc3307fa504203980d386cc33019416e17ec469af",
+  "upstream": "999876cf23b3d20f0670eaf032a50b447ce6f903",
+  "native_sha256": "a6b5a85ccbd2c1d2085472d17aa4eec598c79b589fde03367d3d5776207b371e",
+  "manifest_address": 122806048,
+  "spu_emitter_sha256": "9e55aa13ee59001b4e881cb05f5c0a8d1f801fa6bf1abda28f08d01439dfc819"
+}

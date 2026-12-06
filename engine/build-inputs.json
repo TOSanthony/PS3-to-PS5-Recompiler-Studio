@@ -1,0 +1,12 @@
+{
+  "exe_sha256": "b058b5be3fc9beb73807f5bfdd7269942af2350b104353256ffd9c751087327c",
+  "files": {
+    "assets/media/studio-atrac9.exe": "19b304de82b658f4bf27c95a44566b8117757a0b8a6bdf1cc850ac3004b6fd83",
+    "assets/media/studio-decode.exe": "ae84e17812b19f85271ae2c06437432660de36c327b908067bc2eac258214b62",
+    "assets/native/libc.prx": "e6ff45d16adf687855cc3b33b0c8a4132b6504360b221e0a34c7e99fb3ba0036",
+    "assets/native/runtime.elf": "9c08a8dbb37ad44c7a0f2e27d81792cdf1e9daaf40e6e9383f7f64248b5c57aa",
+    "assets/native/spu-llvm-emitter.elf": "9e55aa13ee59001b4e881cb05f5c0a8d1f801fa6bf1abda28f08d01439dfc819",
+    "assets/native/studio-eboot.exe": "d762429ba71f21b94814b5de4af43bfc121405b1badb8a745f8f7d538abb5cf0",
+    "assets/texconv.exe": "dcfdec10244e02cf5037fba089c55fb7e1326b1c8181742d77d15fa5cb5eef06"
+  }
+}
