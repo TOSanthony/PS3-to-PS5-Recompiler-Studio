@@ -5,6 +5,13 @@ Port Linux + interface PHP de [PS3-TO-PS5-RECOMPILER-STUDIO](https://github.com/
 pour l'environnement homebrew PS5 : `eboot.bin`, profils RPCS3, `sce_sys`, images, son.
 Tu fournis tes propres dumps ; le firmware PS3 4.93 est téléchargé chez Sony par l'outil.
 
+## Téléchargement
+Le binaire autonome (Python + dépendances, Linux x86_64, glibc >= 2.28) est publié dans les
+[Releases](https://github.com/TOSanthony/PS3-to-PS5-Recompiler-Studio/releases) :
+`ps3web-engine-linux-x86_64.tar.gz` (≈ 62 Mo). Place-le à côté de `setup.sh` avant de lancer l'installation.
+Il ne contient ni le runtime PS5 ni aucun jeu : `setup.sh` récupère le runtime depuis la release officielle de Michele Media
+et vérifie ses empreintes SHA-256.
+
 ## Installation (SSH sur le Syno)
 **Mode recommandé : binaire autonome (aucun Python requis)**
 1. Dézippe ce dossier, par ex. dans `/volume1/web/ps3web`, et place à côté de `setup.sh` le fichier
