@@ -53,13 +53,15 @@ pre{background:#0b0f19;border:1px solid var(--line);border-radius:8px;padding:10
 <div class="card"><h2>2 · Jeux PS3 trouvés</h2>
 <div style="display:flex;gap:8px;margin-bottom:10px"><button id="scanBtn" class="sec">Rechercher les dumps</button><button id="pickBtn" class="sec" type="button">Choisir un dossier</button></div>
 <div id="rootsList" class="hint" style="margin-bottom:8px"></div>
-<div id="picker" class="hidden" style="border:1px solid var(--bd,#333);border-radius:8px;padding:10px;margin-bottom:10px">
+<div id="picker" class="hidden" style="position:fixed;left:0;right:0;bottom:0;max-height:75vh;overflow:auto;z-index:50;background:var(--card);border-top:2px solid var(--acc);box-shadow:0 -8px 24px #000a;padding:12px">
+ <b id="pickTitle">Choisir un dossier</b>
  <div class="hint" id="pickPath" style="word-break:break-all;margin-bottom:6px"></div>
  <div id="pickList" style="max-height:260px;overflow:auto"></div>
  <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button id="pickAdd" type="button">Ajouter ce dossier</button><button id="pickClose" type="button" class="sec">Fermer</button></div>
  <div class="hint" id="pickMsg"></div>
 </div>
-<div id="games"><span class="hint">Clique sur « Rechercher les dumps ».</span></div></div>
+<div id="games"><span class="hint">Clique sur « Rechercher les dumps ».</span></div>
+<div id="mkBox" class="hidden"><div class="msg" id="mkMsg"></div><pre id="mkLog"></pre></div></div>
 
 <div class="card hidden" id="cfg"><h2>3 · Préparer <span id="cfgName"></span></h2>
 <div class="hint" id="compatLine"></div>
@@ -70,8 +72,13 @@ pre{background:#0b0f19;border:1px solid var(--line);border-radius:8px;padding:10
  <div><label>Mode SPU</label><select id="spu"></select></div>
 </div>
 <div id="flags" style="margin-top:6px"></div>
-<div class="chk"><input type="checkbox" id="inplace" checked><label for="inplace" style="margin:0;color:var(--fg)">Écrire dans le dossier du dump (sinon, copie dans un nouveau dossier)</label></div>
-<div id="outRow" class="hidden"><label>Dossier de sortie (nouveau, sous un dossier autorisé)</label><input type="text" id="output"></div>
+<div class="chk"><input type="checkbox" id="inplace"><label for="inplace" style="margin:0;color:var(--fg)">Écrire dans le dossier du dump (sinon, le jeu est créé dans le dossier choisi ci-dessous)</label></div>
+<div id="outRow"><label>Jeu créé dans (nouveau dossier)</label>
+ <div style="display:flex;gap:8px"><input type="text" id="output"><button type="button" class="sec" id="outPick" style="white-space:nowrap">Choisir…</button></div>
+ <div class="hint">Choisis le dossier de destination : le jeu y est créé dans un sous-dossier « nom-ps5 ».</div></div>
+<div class="chk"><input type="checkbox" id="mkpkg" checked><label for="mkpkg" style="margin:0;color:var(--fg)">Créer aussi le .pkg pour la PS5 (dans le même dossier de destination)</label></div>
+<div class="row" id="pkgOpts"><div><label>Compression du PKG</label><select id="kraken"><option value="fast">Rapide (défaut)</option><option value="balanced">Équilibrée (~6× plus long)</option><option value="smallest">Maximale (~9× plus long)</option><option value="stored">Aucune (PKG très volumineux)</option></select></div></div>
+<div class="hint" id="forgeHint"></div>
 
 <details><summary>Images et son (facultatif)</summary>
  <div class="row"><div><label>Icône (PNG/JPEG/WebP)</label><input type="text" id="a_icon0" placeholder="/volume1/…/icone.png"></div>
@@ -171,7 +178,8 @@ $('scanBtn').onclick = async () => {
       d.innerHTML = img + '<div class="t"><b>'+esc(g.title||g.name)+'</b><small>'+esc(g.title_id||'')+' · '+esc(g.path)+'</small>'
         + (g.error ? '<div class="hint" style="color:var(--err)">'+esc(g.error)+'</div>' : '')+'</div>'
         + '<span class="badge '+(g.prepared?'ok':'')+'">'+(g.prepared?'déjà préparé':'à préparer')+'</span>';
-      if (!g.error) { const b = document.createElement('button'); b.textContent = g.prepared ? 'Mettre à jour' : 'Configurer'; b.onclick = () => openCfg(g); d.appendChild(b); }
+      if (!g.error) { const b = document.createElement('button'); b.textContent = g.prepared ? 'Mettre à jour' : 'Configurer'; b.onclick = () => openCfg(g); d.appendChild(b);
+        if (g.prepared) { const k = document.createElement('button'); k.className = 'sec'; k.textContent = 'Créer le PKG'; k.onclick = () => makePkg(g); d.appendChild(k); } }
       $('games').appendChild(d);
     });
   } catch(e) { $('games').innerHTML = '<span class="msg err">'+esc(e.message)+'</span>'; }
@@ -210,7 +218,8 @@ function setTab(t) { TAB = t; $('tBase').classList.toggle('on', t==='base'); $('
 $('tBase').onclick = () => setTab('base');
 $('tPro').onclick = () => { if ($('proSame').checked) { $('proSame').checked = false; VALUES.pro = {...VALUES.base}; } setTab('pro'); };
 $('proSame').onchange = () => { if (!$('proSame').checked) VALUES.pro = {...VALUES.base}; else if (TAB==='pro') setTab('base'); };
-$('inplace').onchange = () => $('outRow').classList.toggle('hidden', $('inplace').checked);
+$('inplace').onchange = () => { $('outRow').classList.toggle('hidden', $('inplace').checked); };
+$('mkpkg').onchange = () => { $('pkgOpts').classList.toggle('hidden', !$('mkpkg').checked); forgeHint(); };
 
 async function openCfg(g) {
   CURRENT = g;
@@ -223,7 +232,7 @@ async function openCfg(g) {
   }
   $('cfgName').textContent = '· ' + (g.title || g.name);
   $('cfg').classList.remove('hidden'); $('jobBox').classList.add('hidden'); $('cfg').scrollIntoView({behavior:'smooth'});
-  $('output').value = g.path + '-ps5';
+  $('output').value = parentDir(g.path) + '/' + g.name + '-ps5'; $('inplace').checked = false; $('outRow').classList.remove('hidden'); forgeHint();
   PATCHES = []; PKGDATA = null; resetExtras();
 }
 
@@ -232,7 +241,8 @@ $('go').onclick = async () => {
   const flags = {}; document.querySelectorAll('[data-flag]').forEach(c => flags[c.dataset.flag] = c.checked);
   const art = {}; ['icon0','pic0','pic1','snd0'].forEach(k => { const v = $('a_'+k).value.trim(); if (v) art[k] = v; });
   const body = {disc: CURRENT.path, title: $('title').value.trim(), ppsa: $('ppsa').value.trim().toUpperCase(), display: $('display').value,
-    spu_mode: $('spu').value, flags, art, inplace: $('inplace').checked, output: $('output').value.trim(), settings: VALUES.base};
+    spu_mode: $('spu').value, flags, art, inplace: $('inplace').checked, output: $('output').value.trim(), settings: VALUES.base,
+    make_pkg: $('mkpkg').checked, kraken: $('kraken').value, pkg_dir: $('inplace').checked ? '' : parentDir($('output').value.trim())};
   if (!$('proSame').checked) body.settings_pro = VALUES.pro;
   $('go').disabled = true; $('jobBox').classList.remove('hidden'); $('jobMsg').textContent = 'Envoi…'; $('jobMsg').className='msg'; $('jobLog').textContent='';
   try {
@@ -310,7 +320,12 @@ $('pwBtn').onclick = async () => {
 };
 
 // ---------- Dossiers du NAS : liste et explorateur ----------
-let PICK = null;
+let PICK = null, PICKCB = null;
+const FORGE_OK = () => !!(COMP && COMP.components.find(c => c.id === 'forge' && c.installed));
+function forgeHint() {
+  const on = $('mkpkg').checked, ok = FORGE_OK();
+  $('forgeHint').innerHTML = on && !ok ? '<span style="color:var(--warn)">L’outil de création de PKG n’est pas installé : ouvre ⚙ Paramètres et télécharge « ps5-dump-forge ».</span>' : '';
+}
 async function loadRoots() {
   try {
     const r = await api('roots');
@@ -328,17 +343,37 @@ async function browse(path) {
     if (!r.dirs.length) h += '<span class="hint">Aucun sous-dossier.</span>';
     $('pickList').innerHTML = h;
     $('pickList').querySelectorAll('[data-go]').forEach(d => d.onclick = () => browse(d.dataset.go));
-    $('pickAdd').disabled = r.path === '/' || r.allowed; $('pickAdd').textContent = r.allowed ? 'Déjà analysé' : 'Ajouter ce dossier';
+    const select = !!PICKCB;
+    $('pickAdd').disabled = r.path === '/' || (!select && r.allowed);
+    $('pickAdd').textContent = select ? 'Choisir ce dossier' : (r.allowed ? 'Déjà analysé' : 'Ajouter ce dossier');
     if (r.path !== '/' && !r.readable) $('pickMsg').textContent = 'Attention : PHP (compte http) ne peut pas lire ce dossier. Donne-lui les droits dans File Station.';
+    else if (select && r.path !== '/' && !r.writable) $('pickMsg').textContent = 'Attention : PHP (compte http) ne peut pas écrire dans ce dossier. Donne-lui les droits dans File Station.';
   } catch(e) { $('pickMsg').textContent = e.message; }
 }
-$('pickBtn').onclick = () => { $('picker').classList.toggle('hidden'); if (!$('picker').classList.contains('hidden')) browse('/'); };
+function openPicker(cb, start) {
+  PICKCB = cb || null; $('pickTitle').textContent = cb ? 'Choisir le dossier de destination' : 'Ajouter un dossier à analyser';
+  $('picker').classList.remove('hidden'); browse(start || '/');
+}
+$('pickBtn').onclick = () => openPicker(null);
+$('outPick').onclick = () => openPicker(async dir => { $('output').value = dir.replace(/\/+$/, '') + '/' + (CURRENT ? CURRENT.name : 'jeu') + '-ps5'; }, '/');
 $('pickClose').onclick = () => $('picker').classList.add('hidden');
 $('pickAdd').onclick = async () => {
   if (!PICK) return;
-  try { await api('roots_add', {path: PICK.path}); await loadRoots(); $('picker').classList.add('hidden'); $('scanBtn').click(); }
-  catch(e) { $('pickMsg').textContent = e.message; }
+  try {
+    await api('roots_add', {path: PICK.path}); await loadRoots(); $('picker').classList.add('hidden');
+    if (PICKCB) { await PICKCB(PICK.path); PICKCB = null; } else { $('scanBtn').click(); }
+  } catch(e) { $('pickMsg').textContent = e.message; }
 };
+
+// --- Créer le .pkg d'un jeu déjà préparé ---
+async function makePkg(g) {
+  $('mkBox').classList.remove('hidden'); $('mkMsg').textContent = 'Envoi…'; $('mkMsg').className = 'msg'; $('mkLog').textContent = '';
+  try {
+    const {job} = await api('pkg_make', {game: g.path, pkg_dir: parentDir(g.path), kraken: 'fast'});
+    $('go').disabled = true;
+    pollJob(job, () => { $('go').disabled = false; }, {msg: $('mkMsg'), log: $('mkLog')});
+  } catch(e) { $('mkMsg').textContent = e.message; $('mkMsg').className = 'msg err'; }
+}
 loadRoots();
 // ---------- Contenu supplémentaire : PKG, vérification, compatibilité, patchs, audio ----------
 const BUSY = (b, v) => { b.disabled = v; };
@@ -479,7 +514,10 @@ loadComponents(true);
   try {
     const c = await api('current');
     if (!c.job) return;
-    if (c.kind === 'pkg') {
+    if (c.kind === 'pkgmake') {
+      $('mkBox').classList.remove('hidden'); $('go').disabled = true;
+      pollJob(c.job, () => { $('go').disabled = false; }, {msg:$('mkMsg'), log:$('mkLog')});
+    } else if (c.kind === 'pkg') {
       $('cfg').classList.remove('hidden'); $('pkgBox').open = true; $('go').disabled = true; $('pkgJob').classList.remove('hidden');
       pollJob(c.job, () => { $('go').disabled = false; }, {msg:$('pkgMsg'), log:$('pkgLog')});
     } else if (c.kind === 'run') {

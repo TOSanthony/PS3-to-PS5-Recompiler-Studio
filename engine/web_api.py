@@ -7,6 +7,7 @@ Commandes (sortie JSON sur stdout) :
   fw-status                     état du firmware PS3 4.93 en cache
   fw-download JOBDIR            télécharge et extrait le firmware (écrit status.json)
   run JOBDIR                    exécute JOBDIR/job.json, écrit status.json et log.txt
+  pkg-make JOBDIR               crée le .pkg PS5 d'un jeu préparé (JOBDIR/job.json : game, pkg_dir, kraken)
   pkg-list DISC DIR             PKG (updates/DLC) et licences trouvés dans DIR pour ce dump, + état déjà importé
   pkg-import JOBDIR             importe les PKG/licences de JOBDIR/job.json (écrit status.json et log.txt)
   verify DISC IRD KEY ISO       vérifie le dump (IRD, clé de disque, ISO) ; '-' = non fourni
@@ -176,6 +177,85 @@ def title_version(disc):
             return info["title_id"], fields["APP_VER"]
     version = info.get("app_version") or ""
     return info["title_id"], version if re.fullmatch(r"\d{2}\.\d{2}", version) else ""
+
+
+# ---------- Création du .pkg PS5 (ps5-dump-forge, installé dans bin/ depuis ⚙ Paramètres) ----------
+
+KRAKEN = ("fast", "balanced", "smallest", "stored")
+
+
+def forge_path():
+    return Path(os.environ.get("RECOMPILER_NATIVE") or HERE / "bin") / "ps5-dump-forge"
+
+
+def prepared_title(game):
+    marker = game / "recompiler-title.id"
+    if marker.is_file():
+        text = marker.read_text(encoding="utf-8", errors="replace").strip()
+        if text:
+            return text
+    try:
+        return str(json.loads((game / "sce_sys/param.json").read_text(encoding="utf-8-sig")).get("titleId", "")).strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def build_pkg(game, outdir, kraken, log):
+    """Appelle `ps5-dump-forge convert <jeu> --to pkg` ; retourne le chemin du .pkg créé."""
+    import re
+    import subprocess
+    forge = forge_path()
+    if not forge.is_file():
+        raise ValueError("L'outil de création de PKG est absent : télécharge « ps5-dump-forge » dans ⚙ Paramètres.")
+    game = Path(game).resolve(strict=True)
+    if not (game / "eboot.bin").is_file() or not (game / "sce_sys/param.json").is_file():
+        raise ValueError("Ce dossier n'est pas un jeu préparé (eboot.bin et sce_sys/param.json attendus).")
+    outdir = Path(outdir).resolve(strict=True)
+    kraken = kraken if kraken in KRAKEN else "fast"
+    title = re.sub(r"[^A-Za-z0-9_-]", "", prepared_title(game)) or re.sub(r"[^A-Za-z0-9_-]", "", game.name) or "game"
+    out = outdir / f"{title}.pkg"
+    n = 2
+    while out.exists():
+        out = outdir / f"{title}-{n}.pkg"
+        n += 1
+    command = [str(forge), "convert", str(game), "--to", "pkg", "-o", str(out), "--kraken", kraken,
+               "--threads", str(max(1, (os.cpu_count() or 2) - 1))]
+    log(f"Création du PKG : {out.name} (compression {kraken})…")
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1)
+    started = last = time.time()
+    tail = []
+    for line in process.stdout:
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith("{"):
+            if time.time() - last >= 15:
+                last = time.time()
+                log(f"Création du PKG en cours… {int(last - started)} s")
+            continue
+        tail = (tail + [line])[-6:]
+        log(line)
+    code = process.wait()
+    if code != 0 or not out.is_file():
+        out.unlink(missing_ok=True)
+        raise ValueError("Création du PKG impossible : " + (tail[-1] if tail else f"code {code}"))
+    log(f"PKG prêt : {out} ({out.stat().st_size // (1024 * 1024)} Mo)")
+    return out
+
+
+def cmd_pkg_make(folder):
+    job = Job(folder)
+    try:
+        spec = json.loads((job.folder / "job.json").read_text(encoding="utf-8"))
+        job.write("running", "Création du PKG…")
+        out = build_pkg(spec["game"], spec["pkg_dir"], str(spec.get("kraken", "fast")), job.progress)
+        job.write("done", f"PKG créé : {out}", pkg=str(out))
+    except BaseException as error:  # noqa: BLE001
+        with job.logfile.open("a", encoding="utf-8") as log:
+            log.write(traceback.format_exc())
+        job.write("error", tr(str(error)) or error.__class__.__name__)
+        return 1
+    return 0
 
 
 def cmd_pkg_list(disc, folder):
@@ -405,7 +485,12 @@ def run_job(folder):
             else:
                 result = core.install_edition(disc, None, firmware, param, destination, inplace,
                                               profiles, options, art, progress, patches)
-        job.write("done", "Terminé.", result=result if isinstance(result, (str, int, float, bool, type(None))) else str(result))
+        extra = {}
+        if spec.get("make_pkg"):
+            pkg_dir = spec.get("pkg_dir") or str(destination.parent)
+            extra["pkg"] = str(build_pkg(destination, pkg_dir, str(spec.get("kraken", "fast")), progress))
+        job.write("done", "Terminé." + (f" PKG : {extra['pkg']}" if extra else ""),
+                  result=result if isinstance(result, (str, int, float, bool, type(None))) else str(result), **extra)
     except BaseException as error:  # noqa: BLE001 - toute erreur doit finir dans status.json
         detail = traceback.format_exc()
         with job.logfile.open("a", encoding="utf-8") as out:
@@ -431,6 +516,8 @@ def main(argv):
             return cmd_fw_download(*args)
         elif command == "run":
             return run_job(*args)
+        elif command == "pkg-make":
+            return cmd_pkg_make(*args)
         elif command == "pkg-list":
             cmd_pkg_list(*args)
         elif command == "pkg-import":
@@ -457,7 +544,7 @@ def main(argv):
             import studio_audio_decode
             studio_audio_decode.decode(*args)
         elif command == "version":
-            emit({"engine": "ps3web-engine 1.1", "frozen": bool(getattr(sys, "frozen", False)), "python": sys.version.split()[0]})
+            emit({"engine": "ps3web-engine 1.2", "frozen": bool(getattr(sys, "frozen", False)), "python": sys.version.split()[0]})
         else:
             print(__doc__)
             return 2

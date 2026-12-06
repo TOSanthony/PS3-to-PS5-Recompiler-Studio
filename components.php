@@ -20,6 +20,8 @@ function component_defs(): array {
     return [
         'engine' => ['label' => 'Moteur de préparation', 'file' => 'ps3web-engine', 'kind' => 'github', 'mode' => 0755,
             'desc' => 'Binaire autonome (Python + bibliothèques), depuis la dernière release de ton dépôt GitHub.'],
+        'forge' => ['label' => 'Création du PKG PS5 (ps5-dump-forge)', 'file' => 'ps5-dump-forge', 'kind' => 'github', 'mode' => 0755,
+            'desc' => 'Outil en ligne de commande statique (Linux x86-64) qui transforme le jeu préparé en .pkg ; dernière release de TOSanthony/ps5-dump-forge.'],
         'runtime' => ['label' => 'Runtime PS5 (runtime.elf)', 'file' => 'runtime.elf', 'kind' => 'exe', 'mode' => 0644,
             'entry' => 'assets/native/runtime.elf', 'size' => 136707524,
             'sha256' => '9c08a8dbb37ad44c7a0f2e27d81792cdf1e9daaf40e6e9383f7f64248b5c57aa',
@@ -101,20 +103,20 @@ function http_get_text(string $url, array $headers = []): string {
 // ---------- Release GitHub du moteur ----------
 
 /** Dernière release du dépôt : tag, URL de l'asset, taille, SHA-256 (champ digest ou fichier .sha256). Mise en cache 10 min. */
-function release_lookup(bool $force = false): array {
-    $cache = DATA . '/state/release.json';
+function release_lookup(bool $force = false, string $id = 'engine'): array {
+    $cache = DATA . '/state/' . ($id === 'engine' ? 'release.json' : "release-$id.json");
     if (!$force && is_file($cache)) {
         $c = json_decode((string)file_get_contents($cache), true);
-        if (is_array($c) && time() - (int)($c['fetched'] ?? 0) < 600 && ($c['repo'] ?? '') === (cfg()['github_repo'] ?? '')) { return $c; }
+        if (is_array($c) && time() - (int)($c['fetched'] ?? 0) < 600 && ($c['repo'] ?? '') === ($id === 'forge' ? (cfg()['forge_repo'] ?? '') : (cfg()['github_repo'] ?? ''))) { return $c; }
     }
-    $repo = (string)(cfg()['github_repo'] ?? '');
+    $repo = (string)(cfg()[$id === 'forge' ? 'forge_repo' : 'github_repo'] ?? '');
     if (!preg_match('#^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$#', $repo)) { throw new RuntimeException('github_repo invalide dans config.php.'); }
     $api = rtrim((string)(cfg()['github_api'] ?? 'https://api.github.com'), '/');
     $tok = (string)(cfg()['github_token'] ?? '');
     $h = ['Accept: application/vnd.github+json'];
     if ($tok !== '') { $h[] = 'Authorization: Bearer ' . $tok; }
     // 1) Fichier versionné dans le dépôt (dist/engine.json + dist/<fichier>), 2) à défaut : dernière release GitHub.
-    if ((cfg()['engine_source'] ?? 'repo') === 'repo') {
+    if ($id === 'engine' && (cfg()['engine_source'] ?? 'repo') === 'repo') {
         $branch = (string)(cfg()['github_branch'] ?? 'main');
         $raw = rtrim((string)(cfg()['github_raw'] ?? 'https://raw.githubusercontent.com'), '/') . "/$repo/$branch/dist";
         try {
@@ -132,18 +134,26 @@ function release_lookup(bool $force = false): array {
     $name = (string)(cfg()['asset_name'] ?? 'ps3web-engine-linux-x86_64');
     $asset = null; $sumAsset = null;
     foreach ($rel['assets'] ?? [] as $a) {
-        if (($a['name'] ?? '') === $name) { $asset = $a; }
-        if (($a['name'] ?? '') === $name . '.sha256') { $sumAsset = $a; }
+        $an = (string)($a['name'] ?? '');
+        if ($id === 'forge') {
+            if (preg_match('/^ps5-dump-forge-cli-.+-linux-x86-64$/', $an)) { $asset = $a; $name = $an; }
+            if ($an === 'SHA256SUMS') { $sumAsset = $a; }
+        } else {
+            if ($an === $name) { $asset = $a; }
+            if ($an === $name . '.sha256') { $sumAsset = $a; }
+        }
     }
-    if (!$asset) { throw new RuntimeException("La release {$rel['tag_name']} ne contient pas le fichier $name."); }
+    if (!$asset) { throw new RuntimeException("La release {$rel['tag_name']} ne contient pas le fichier attendu ($name)."); }
     $sha = '';
     if (!empty($asset['digest']) && preg_match('/^sha256:([0-9a-f]{64})$/', (string)$asset['digest'], $m)) { $sha = $m[1]; }
     if ($sha === '' && $sumAsset) {
         $u = $tok !== '' ? ($sumAsset['url'] ?? '') : ($sumAsset['browser_download_url'] ?? '');
         try { $txt = http_get_text((string)$u, $tok !== '' ? ['Authorization: Bearer ' . $tok, 'Accept: application/octet-stream'] : []); } catch (Throwable $t) { $txt = ''; }
-        if (preg_match('/\b([0-9a-f]{64})\b/i', $txt, $m)) { $sha = strtolower($m[1]); }
+        if ($id === 'forge') {
+            if (preg_match('/^([0-9a-f]{64})\s+\*?(?:.*\/)?' . preg_quote($name, '/') . '\s*$/mi', $txt, $m)) { $sha = strtolower($m[1]); }
+        } elseif (preg_match('/\b([0-9a-f]{64})\b/i', $txt, $m)) { $sha = strtolower($m[1]); }
     }
-    if ($sha === '') { throw new RuntimeException("Empreinte SHA-256 introuvable pour $name : joins un fichier $name.sha256 à la release (installation refusée sans vérification)."); }
+    if ($sha === '') { throw new RuntimeException("Empreinte SHA-256 introuvable pour $name : installation refusée sans vérification."); }
     $info = ['repo' => $repo, 'fetched' => time(), 'tag' => (string)$rel['tag_name'], 'name' => $name, 'size' => (int)($asset['size'] ?? 0),
              'url' => $tok !== '' ? (string)($asset['url'] ?? '') : (string)($asset['browser_download_url'] ?? ''), 'sha256' => $sha,
              'published' => (string)($rel['published_at'] ?? '')];
@@ -193,16 +203,16 @@ function component_step(string $id): array {
         @set_time_limit(0);
         $pd = part_dir();
         if ($d['kind'] === 'github') {
-            $rel = release_lookup();
-            $part = "$pd/engine.part"; $metaf = "$pd/engine.meta";
+            $rel = release_lookup(false, $id);
+            $part = "$pd/$id.part"; $metaf = "$pd/$id.meta";
             $meta = is_file($metaf) ? json_decode((string)file_get_contents($metaf), true) : null;
             if (!is_array($meta) || ($meta['sha256'] ?? '') !== $rel['sha256']) { @unlink($part); write_private($metaf, json_encode(['sha256' => $rel['sha256']])); }
             $tok = (string)(cfg()['github_token'] ?? '');
             [$done, $total] = download_step($rel['url'], $rel['size'], $part, $tok !== '' ? ['Authorization: Bearer ' . $tok, 'Accept: application/octet-stream'] : []);
             if ($done < $total) { return ['state' => 'downloading', 'done' => $done, 'total' => $total, 'message' => "Téléchargement ({$rel['tag']})"]; }
             if (!hash_equals($rel['sha256'], hash_file('sha256', $part))) { @unlink($part); @unlink($metaf); throw new RuntimeException('Empreinte SHA-256 différente de celle de la release : fichier rejeté.'); }
-            install_file($part, 'engine'); @unlink($metaf);
-            set_installed_meta('engine', ['tag' => $rel['tag'], 'sha256' => $rel['sha256'], 'time' => gmdate('c')]);
+            install_file($part, $id); @unlink($metaf);
+            set_installed_meta($id, ['tag' => $rel['tag'], 'sha256' => $rel['sha256'], 'time' => gmdate('c')]);
             return ['state' => 'installed', 'message' => "Installé ({$rel['tag']})"];
         }
         // kind exe : EXE officiel (téléchargé une fois, par morceaux) puis extraction du fichier demandé
@@ -226,16 +236,18 @@ function component_step(string $id): array {
 
 function components_status(): array {
     $meta = installed_meta(); $out = [];
-    $rel = null; $relErr = null;
-    $cache = DATA . '/state/release.json';
-    if (is_file($cache)) { $c = json_decode((string)file_get_contents($cache), true); $rel = is_array($c) ? $c : null; }
     foreach (component_defs() as $id => $d) {
+        $rel = null;
+        if ($d['kind'] === 'github') {
+            $cache = DATA . '/state/' . ($id === 'engine' ? 'release.json' : "release-$id.json");
+            if (is_file($cache)) { $c = json_decode((string)file_get_contents($cache), true); $rel = is_array($c) ? $c : null; }
+        }
         $row = ['id' => $id, 'label' => $d['label'], 'file' => $d['file'], 'desc' => $d['desc'], 'installed' => is_installed($id),
-                'size' => $d['size'] ?? ($id === 'engine' ? ($rel['size'] ?? 0) : 0), 'update' => false];
-        if ($id === 'engine') {
-            $row['tag'] = $meta['engine']['tag'] ?? null;
+                'size' => $d['size'] ?? ($rel['size'] ?? 0), 'update' => false];
+        if ($d['kind'] === 'github') {
+            $row['tag'] = $meta[$id]['tag'] ?? null;
             $row['latest'] = $rel ? $rel['tag'] : null;
-            $row['update'] = $row['installed'] && $rel && ($meta['engine']['sha256'] ?? '') !== $rel['sha256'];
+            $row['update'] = $row['installed'] && $rel && ($meta[$id]['sha256'] ?? '') !== $rel['sha256'];
         }
         $out[] = $row;
     }

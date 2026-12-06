@@ -34,7 +34,7 @@ if ($a === 'audio_file' || $a === 'audio_dl') {          // fichier audio tempor
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
-if (in_array($a, ['settings', 'scan', 'fw_status', 'fw_download', 'start', 'pkg_list', 'pkg_import', 'verify', 'compat', 'compat_refresh', 'recommend', 'patch_catalog', 'patch_list', 'patch_save', 'audio_preview', 'audio_export'], true) && !engine_installed()) {
+if (in_array($a, ['settings', 'scan', 'fw_status', 'fw_download', 'start', 'pkg_list', 'pkg_import', 'verify', 'compat', 'compat_refresh', 'recommend', 'patch_catalog', 'patch_list', 'patch_save', 'audio_preview', 'audio_export', 'pkg_make'], true) && !engine_installed()) {
     fail('Moteur non installé : ouvre « Paramètres » et télécharge-le.', 503);
 }
 if ($a === 'start' && !runtime_ready()) {
@@ -105,7 +105,7 @@ case 'components':
     ], JSON_UNESCAPED_UNICODE); break;
 
 case 'latest':
-    try { $r = release_lookup(true); } catch (Throwable $t) { fail($t->getMessage(), 502); }
+    try { $r = release_lookup(true, 'engine'); try { release_lookup(true, 'forge'); } catch (Throwable $t2) { /* outil PKG facultatif */ } } catch (Throwable $t) { fail($t->getMessage(), 502); }
     echo json_encode($r); break;
 
 case 'comp_step':
@@ -171,6 +171,15 @@ case 'start':
     }
     foreach (['icon0', 'pic0', 'pic1', 'snd0'] as $k) {
         if (!empty($in['art'][$k])) { $spec['art'] = (object)array_merge((array)($spec['art'] ?? []), [$k => allowed_path((string)$in['art'][$k], false)]); }
+    }
+    if (!empty($in['make_pkg'])) {
+        if (!is_file(BIN . '/ps5-dump-forge')) { fail('Pour créer le PKG, télécharge d\'abord « ps5-dump-forge » dans ⚙ Paramètres.', 503); }
+        $spec['make_pkg'] = true;
+        $spec['kraken'] = in_array($in['kraken'] ?? 'fast', ['fast', 'balanced', 'smallest', 'stored'], true) ? $in['kraken'] : 'fast';
+        $pd = trim((string)($in['pkg_dir'] ?? ''));
+        if ($pd !== '') { $spec['pkg_dir'] = allowed_path($pd); }
+        elseif (!empty($spec['output'])) { $spec['pkg_dir'] = dirname($spec['output']); }
+        else { $spec['pkg_dir'] = dirname($disc); }
     }
     $id = bin2hex(random_bytes(8));
     $dir = job_dir($id); mkdir($dir, 0700, true);
@@ -257,6 +266,22 @@ case 'audio_export':
     $r = run_py([$prev ? 'audio-preview' : 'audio-export', $src, $out], 240);
     if (!is_file($out)) { fail(is_array($r) && isset($r['error']) ? (string)$r['error'] : 'Conversion audio impossible.', 500); }
     echo json_encode(['id' => $id, 'url' => 'api.php?a=' . ($prev ? 'audio_file' : 'audio_dl') . '&id=' . $id, 'size' => filesize($out)]); break;
+
+case 'pkg_make':                                       // .pkg d'un jeu déjà préparé
+    if (!$post) { fail('POST requis.', 405); }
+    if (any_running()) { fail('Une tâche est déjà en cours.', 409); }
+    if (!is_file(BIN . '/ps5-dump-forge')) { fail('Télécharge d\'abord « ps5-dump-forge » dans ⚙ Paramètres.', 503); }
+    $game = allowed_path((string)($in['game'] ?? ''));
+    $pd = trim((string)($in['pkg_dir'] ?? ''));
+    $spec = ['game' => $game, 'pkg_dir' => $pd !== '' ? allowed_path($pd) : dirname($game),
+             'kraken' => in_array($in['kraken'] ?? 'fast', ['fast', 'balanced', 'smallest', 'stored'], true) ? $in['kraken'] : 'fast'];
+    $id = bin2hex(random_bytes(8));
+    $dir = job_dir($id); mkdir($dir, 0700, true);
+    file_put_contents("$dir/job.json", json_encode($spec, JSON_UNESCAPED_UNICODE));
+    file_put_contents("$dir/kind", 'pkgmake');
+    file_put_contents("$dir/status.json", json_encode(['state' => 'running', 'message' => 'Création du PKG…']));
+    spawn(['pkg-make', $dir], $dir);
+    echo json_encode(['job' => $id]); break;
 
 case 'job':
     $id = (string)($_GET['id'] ?? '');

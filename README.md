@@ -12,15 +12,15 @@ Tu fournis tes propres dumps ; le firmware PS3 4.93 est téléchargé chez Sony 
    et sur tes dossiers de jeux. Choisis ensuite tes dossiers de jeux depuis le site (bouton « Choisir un dossier ») ou, à défaut, dans `config.php` (`roots`).
    Sous **nginx**, les `.htaccess` sont ignorés : bloque `data/`, `engine/`, `tools/`, `docs/`, `lib.php`, `components.php`, `carchive.php` (le hash du mot de passe est de toute façon dans `data/auth.php`, illisible via le web).
 4. Ouvre le site (en local ou via ton reverse proxy) : la page *Première configuration* te fait créer le mot de passe. Fais-le tout de suite : tant qu'il n'existe pas, le premier visiteur peut le créer.
-5. **⚙ Paramètres** liste les 4 fichiers binaires requis, chacun avec son bouton **Télécharger** (ou « Tout télécharger ») :
+5. **⚙ Paramètres** liste les 5 fichiers binaires (4 requis, plus l'outil PKG), chacun avec son bouton **Télécharger** (ou « Tout télécharger ») :
    | Fichier dans `bin/` | Source |
    | --- | --- |
-   | `ps3web-engine` | dernière release de ce dépôt (`github_repo` / `asset_name` dans `config.php`) |
+   | `ps3web-engine` | fichier `dist/` de ce dépôt (ou sa dernière release avec `engine_source` = `release`) |
+   | `ps5-dump-forge` | CLI statique de la dernière release de `TOSanthony/ps5-dump-forge` (`forge_repo`), pour créer le .pkg |
    | `runtime.elf`, `libc.prx`, `spu-llvm-emitter.elf` | extraits en PHP de la release officielle de Michele Media (`Recompiler-Studio.exe`, téléchargée une fois par morceaux) |
 
    Les téléchargements se font par tranches de 16 Mo avec reprise, chaque fichier est vérifié par SHA-256 et rejeté s'il diffère.
-   La release de ce dépôt doit contenir `ps3web-engine-linux-x86_64` (GitHub fournit son empreinte, sinon joins `ps3web-engine-linux-x86_64.sha256`).
-   Dépôt privé : renseigne `github_token` (lecture seule) dans `config.php`.
+      Dépôt privé : renseigne `github_token` (lecture seule) dans `config.php`.
 
 Binaire du moteur : il est reconstruit avec `tools/build_engine.sh` (mainteneur uniquement ; nécessite uv).
 
@@ -31,7 +31,8 @@ Le mot de passe est obligatoire : créé au premier démarrage (en local ou via 
 Le moteur est aussi utilisable seul : `RECOMPILER_NATIVE=bin bin/ps3web-engine scan /volume1/games` (voir `engine/web_api.py`).
 
 ## Fonctions de l'interface
-- **Préparer un jeu** : EBOOT, profils RPCS3 (PS5 base et Pro), images, son, drapeaux, réglages graphiques et système.
+- **Préparer un jeu** : EBOOT, profils RPCS3 (PS5 base et Pro), images, son, drapeaux, réglages graphiques et système. Le jeu est créé dans le dossier de destination que tu choisis (explorateur du NAS), ou dans le dossier du dump.
+- **PKG pour la PS5** : « Créer aussi le .pkg » (ou le bouton « Créer le PKG » d'un jeu déjà préparé) appelle [ps5-dump-forge](https://github.com/TOSanthony/ps5-dump-forge) pour produire un .pkg de débogage (FPKG) à côté du jeu. L'outil se télécharge depuis ⚙ Paramètres (5ᵉ fichier de `bin/`), compression réglable.
 - **Mises à jour, DLC et licences (PKG)** : cherche les PKG et les `.rap`/`.edat` du jeu dans un dossier, les importe dans `recompiler-data/` ; l'update est intégrée à la préparation.
 - **Vérification du disque** : IRD, clé de disque et taille de l'ISO.
 - **Compatibilité RPCS3** : note du jeu (index local, actualisable) et réglages graphiques recommandés par la base RPCS3, appliqués au profil en un clic.
