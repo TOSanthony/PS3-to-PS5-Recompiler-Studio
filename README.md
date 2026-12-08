@@ -50,4 +50,4 @@ vérification ISO, écoute et export audio, rafraîchissement de la page en cour
 firmware Sony, de l'index et de la base RPCS3 depuis ton Syno (le réseau de mon bac à sable les bloque), un vrai dump,
 une vraie IRD, et l'exécution sur la PS5.
 
-- **Visuels automatiques** : sans visuel choisi à la main, `PS3_GAME/ICON0.PNG` est centré (sans déformation) sur un PNG transparent 512×512 pour `icon0.png`, et `PS3_GAME/PIC1.PNG` sert de `pic0` et `pic1`. Le .pkg reprend ces fichiers. Nécessite le moteur ≥ 1.4.
+- **Visuels automatiques** : sans visuel choisi à la main, `PS3_GAME/ICON0.PNG` est centré (sans déformation) sur un PNG transparent 512×512 pour `icon0.png`, et `PS3_GAME/PIC1.PNG` sert de `pic0` et `pic1`. Le .pkg reprend ces fichiers. Nécessite le moteur ≥ 1.5.

@@ -108,46 +108,48 @@ def write_art(source, target, role):
 _WEIGHTS = (0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64)
 
 
-def bc7_mode6(image):
-    """Encodeur BC7 mode 6 (un sous-ensemble, RGBA 7 bits + bit P, indices 4 bits) en numpy pur."""
-    import numpy as np
-    pixels = np.asarray(image.convert("RGBA"), dtype=np.uint8)
-    height, width = pixels.shape[:2]
-    weights = np.array(_WEIGHTS, dtype=np.float32)
+def bc7_mode6_pure(image):
+    """Encodeur BC7 mode 6 (un sous-ensemble, RGBA 7 bits + bit P, indices 4 bits) en Python pur."""
+    image = image.convert("RGBA")
+    width, height = image.size
+    bw, bh = width // 4, height // 4
+    raw = image.tobytes()
     out = bytearray()
-    step = 16  # lignes de blocs par passe, pour limiter la mémoire
-    for y0 in range(0, height // 4, step):
-        y1 = min(height // 4, y0 + step)
-        strip = pixels[y0 * 4:y1 * 4].astype(np.float32)
-        rows = y1 - y0
-        blocks = strip.reshape(rows, 4, width // 4, 4, 4).transpose(0, 2, 1, 3, 4).reshape(-1, 16, 4)
-        lo = blocks.min(axis=1)
-        hi = blocks.max(axis=1)
-        e0 = np.floor(lo).astype(np.int32) >> 1
-        e1 = np.floor(hi).astype(np.int32) >> 1
-        r0 = ((e0 << 1) | 1).astype(np.float32)
-        r1 = ((e1 << 1) | 1).astype(np.float32)
-        direction = r1 - r0
-        denom = (direction * direction).sum(axis=1)
-        denom[denom == 0] = 1
-        t = ((blocks - r0[:, None, :]) * direction[:, None, :]).sum(axis=2) / denom[:, None] * 64
-        index = np.abs(t[:, :, None] - weights[None, None, :]).argmin(axis=2).astype(np.uint64)
-        swap = index[:, 0] >= 8                       # le pixel d'ancrage doit avoir un indice < 8
-        index = np.where(swap[:, None], np.uint64(15) - index, index)
-        e0, e1 = np.where(swap[:, None], e1, e0), np.where(swap[:, None], e0, e1)
-        e0 = e0.astype(np.uint64)
-        e1 = e1.astype(np.uint64)
-        low = np.full(len(e0), 64, dtype=np.uint64)   # mode 6
-        shift = 7
-        for channel in range(4):
-            low |= e0[:, channel] << np.uint64(shift)
-            low |= e1[:, channel] << np.uint64(shift + 7)
-            shift += 14
-        low |= np.uint64(1) << np.uint64(63)          # P0
-        high = np.uint64(1) | (index[:, 0] << np.uint64(1))  # P1 + indice 0 (3 bits)
-        for i in range(1, 16):
-            high |= index[:, i] << np.uint64(4 * i)
-        out += np.stack([low, high], axis=1).astype("<u8").tobytes()
+    weights = _WEIGHTS
+    stride = width * 4
+    for by in range(bh):
+        rows = [raw[(by * 4 + r) * stride:(by * 4 + r + 1) * stride] for r in range(4)]
+        for bx in range(bw):
+            o = bx * 16
+            px = [rows[r][o + c * 4:o + c * 4 + 4] for r in range(4) for c in range(4)]
+            lo = [min(p[k] for p in px) for k in range(4)]
+            hi = [max(p[k] for p in px) for k in range(4)]
+            e0 = [v >> 1 for v in lo]
+            e1 = [v >> 1 for v in hi]
+            r0 = [(v << 1) | 1 for v in e0]
+            d = [((v << 1) | 1) - a for v, a in zip(e1, r0)]
+            den = sum(v * v for v in d) or 1
+            idx = []
+            for p in px:
+                tt = (sum((p[k] - r0[k]) * d[k] for k in range(4)) * 64) / den
+                tt = 0 if tt < 0 else 64 if tt > 64 else tt
+                i = int(tt * 15 / 64 + 0.5)
+                best = min(range(max(0, i - 1), min(15, i + 1) + 1), key=lambda j: abs(tt - weights[j]))
+                idx.append(best)
+            if idx[0] >= 8:
+                idx = [15 - i for i in idx]
+                e0, e1 = e1, e0
+            low = 64
+            shift = 7
+            for k in range(4):
+                low |= e0[k] << shift
+                low |= e1[k] << (shift + 7)
+                shift += 14
+            low |= 1 << 63
+            high = 1 | (idx[0] << 1)
+            for i in range(1, 16):
+                high |= idx[i] << (4 * i)
+            out += low.to_bytes(8, "little") + high.to_bytes(8, "little")
     return bytes(out)
 
 
@@ -163,8 +165,8 @@ def write_bc7_dds(image, target):
         import etcpak
         data = etcpak.compress_bc7(image.tobytes(), 3840, 2160)
     except (ImportError, OSError):
-        # etcpak a besoin d'une libstdc++/glibc récente (absente de certains NAS) : encodeur BC7 mode 6 en numpy.
-        data = bc7_mode6(image)
+        # etcpak a besoin d'une libstdc++/glibc récente (absente de certains NAS) : encodeur BC7 mode 6 en Python pur (≈ 15 s en 4K).
+        data = bc7_mode6_pure(image)
     if len(data) != 3840 * 2160:
         raise ValueError("Compressione BC7 non valida.")
     header = bytearray(148)
