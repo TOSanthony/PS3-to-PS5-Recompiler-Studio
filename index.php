@@ -197,7 +197,7 @@ body{overflow-x:hidden}.app>*,.work,.side{min-width:0}
             <div style="display:flex;gap:8px"><input type="text" id="output"><button type="button" class="sec" id="outPick">📁 Choisir…</button></div>
             <div class="hint">Le jeu est créé dans un sous-dossier « nom-ps5 » du dossier choisi.</div></div></div>
         <div class="sect"><h3>PKG pour la PS5</h3>
-          <div class="chk"><input type="checkbox" id="mkpkg" checked><label for="mkpkg">Créer aussi le .pkg (dans le même dossier)</label></div>
+          <div class="chk"><input type="checkbox" id="mkpkg" checked><label for="mkpkg">Créer aussi le .pkg (à côté du dossier du jeu, dans son dossier parent)</label></div>
           <div id="pkgOpts"><label>Compression du PKG</label><select id="kraken"><option value="fast">Rapide (défaut)</option><option value="balanced">Équilibrée (~6× plus long)</option><option value="smallest">Maximale (~9× plus long)</option><option value="stored">Aucune (PKG très volumineux)</option></select></div>
           <div class="hint" id="forgeHint"></div></div>
       </div>
@@ -274,7 +274,7 @@ function renderChips() {
 }
 function updateSum() {
   const out = $('inplace').checked ? 'dans le dossier du dump' : ($('output').value.trim() || '—');
-  $('dockSum').innerHTML = 'Sortie : <b style="color:var(--fg)">' + esc(out) + '</b>' + ($('mkpkg').checked ? ' · + .pkg PS5' : '');
+  $('dockSum').innerHTML = 'Sortie : <b style="color:var(--fg)">' + esc(out) + '</b>' + ($('mkpkg').checked ? ' · + .pkg dans ' + esc(CURRENT ? parentDir(CURRENT.path) : '') : '');
 }
 const VALUES = {base:{}, pro:{}};
 
@@ -391,7 +391,7 @@ $('go').onclick = async () => {
   const art = {}; ['icon0','pic0','pic1','snd0'].forEach(k => { const v = $('a_'+k).value.trim(); if (v) art[k] = v; });
   const body = {disc: CURRENT.path, title: $('title').value.trim(), ppsa: $('ppsa').value.trim().toUpperCase(), display: $('display').value,
     spu_mode: $('spu').value, flags, art, inplace: $('inplace').checked, output: $('output').value.trim(), settings: VALUES.base,
-    make_pkg: $('mkpkg').checked, kraken: $('kraken').value, pkg_dir: $('inplace').checked ? '' : parentDir($('output').value.trim())};
+    make_pkg: $('mkpkg').checked, kraken: $('kraken').value, pkg_dir: parentDir(CURRENT.path)};
   if (!$('proSame').checked) body.settings_pro = VALUES.pro;
   $('go').disabled = true; $('jobBox').classList.remove('hidden'); $('jobMsg').textContent = 'Envoi…'; $('jobMsg').className='msg'; $('jobLog').textContent='';
   try {

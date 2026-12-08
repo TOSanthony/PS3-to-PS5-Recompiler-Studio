@@ -32,7 +32,7 @@ Le moteur est aussi utilisable seul : `RECOMPILER_NATIVE=bin bin/ps3web-engine s
 
 ## Fonctions de l'interface
 - **Préparer un jeu** : EBOOT, profils RPCS3 (PS5 base et Pro), images, son, drapeaux, réglages graphiques et système. Le jeu est créé dans le dossier de destination que tu choisis (explorateur du NAS), ou dans le dossier du dump.
-- **PKG pour la PS5** : « Créer aussi le .pkg » (ou le bouton « Créer le PKG » d'un jeu déjà préparé) appelle [ps5-dump-forge](https://github.com/TOSanthony/ps5-dump-forge) pour produire un .pkg de débogage (FPKG) à côté du jeu. L'outil se télécharge depuis ⚙ Paramètres (5ᵉ fichier de `bin/`), compression réglable.
+- **PKG pour la PS5** : « Créer aussi le .pkg » (ou le bouton « Créer le PKG » d'un jeu déjà préparé) appelle [ps5-dump-forge](https://github.com/TOSanthony/ps5-dump-forge) pour produire un .pkg de débogage (FPKG) placé dans le dossier parent du dossier du jeu (là où se trouve le dossier du jeu). L'outil se télécharge depuis ⚙ Paramètres (5ᵉ fichier de `bin/`), compression réglable.
 - **Mises à jour, DLC et licences (PKG)** : cherche les PKG et les `.rap`/`.edat` du jeu dans un dossier, les importe dans `recompiler-data/` ; l'update est intégrée à la préparation.
 - **Vérification du disque** : IRD, clé de disque et taille de l'ISO.
 - **Compatibilité RPCS3** : note du jeu (index local, actualisable) et réglages graphiques recommandés par la base RPCS3, appliqués au profil en un clic.

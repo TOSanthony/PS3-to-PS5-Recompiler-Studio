@@ -182,8 +182,7 @@ case 'start':
         $spec['kraken'] = in_array($in['kraken'] ?? 'fast', ['fast', 'balanced', 'smallest', 'stored'], true) ? $in['kraken'] : 'fast';
         $pd = trim((string)($in['pkg_dir'] ?? ''));
         if ($pd !== '') { $spec['pkg_dir'] = allowed_path($pd); }
-        elseif (!empty($spec['output'])) { $spec['pkg_dir'] = dirname($spec['output']); }
-        else { $spec['pkg_dir'] = dirname($disc); }
+        else { $spec['pkg_dir'] = dirname($disc); }   // à côté du dossier du jeu, dans son dossier parent
     }
     $id = bin2hex(random_bytes(8));
     $dir = job_dir($id); mkdir($dir, 0700, true);
