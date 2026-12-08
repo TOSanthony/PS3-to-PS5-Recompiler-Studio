@@ -97,6 +97,9 @@ pre{background:#080c14;border:1px solid var(--line);border-radius:9px;padding:10
 .comp .t{flex:1;min-width:0}.comp .t small{color:var(--mut);display:block}
 .picker-list .game{cursor:pointer;padding:8px 10px}
 body{overflow-x:hidden}.app>*,.work,.side{min-width:0}
+@media(max-width:640px){.top{flex-wrap:wrap}.top .chips{order:3;width:100%;overflow-x:auto;flex-wrap:nowrap}.top .btn,.top button{padding:7px 10px;font-size:13px}.side-h .bt{flex-direction:column}.side-h .bt button{width:100%;flex:none}.comp{flex-wrap:wrap}.comp .t{flex:1 1 100%}.comp button{flex:1}.win-c{padding:12px}.work-h{flex-wrap:wrap}.dock{flex-wrap:wrap}.dock button{width:100%}.row{flex-wrap:wrap}}
+@media(max-width:560px){.win-b{grid-template-columns:1fr;grid-template-rows:auto 1fr}.win-nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.win-nav button{white-space:nowrap}.modal{padding:8px}.win{max-height:calc(100vh - 16px)}}
+@media(min-width:1700px){.app{max-width:1600px;margin-inline:auto}}
 @media(max-width:980px){.app{grid-template-columns:minmax(0,1fr);padding:12px}.top{padding:8px 12px;gap:8px}.top h1 small{display:none}.top h1{font-size:14px}.pane{padding:12px}.work-h{padding:12px}.work-h img{width:84px;height:47px}.cols{grid-template-columns:minmax(0,1fr)}.dock{padding:10px 12px}.side{position:static;max-height:none}#games{max-height:340px}.win-b{grid-template-columns:1fr}.win-nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.chips{display:none}}
 </style>
 </head>
