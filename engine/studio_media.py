@@ -52,6 +52,8 @@ def open_art(path):
 def render_art(path, role, size=None):
     source = open_art(path)
     size = size or ((512, 512) if role == "icon0" else (3840, 2160))
+    if role == "icon0" and source.size == size:
+        return source  # déjà au bon format (ex. icône centrée sur fond transparent) : conservée telle quelle
     if role != "icon0":
         return ImageOps.fit(source.convert("RGB"), size, method=Image.Resampling.LANCZOS)
     # PS3 logos often run edge to edge. Keep the full title in the square tile.

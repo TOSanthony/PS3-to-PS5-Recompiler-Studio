@@ -243,6 +243,36 @@ def build_pkg(game, outdir, kraken, log):
     return out
 
 
+def find_ci(folder, name):
+    try:
+        return next((item for item in Path(folder).iterdir() if item.name.lower() == name.lower() and item.is_file()), None)
+    except OSError:
+        return None
+
+
+def auto_art(disc, work, art, log):
+    """Visuels par défaut pris dans PS3_GAME : ICON0.PNG centré (sans mise à l'échelle) sur 512x512
+    transparent ; PIC1.PNG utilisé comme pic0 et pic1. Les visuels choisis à la main restent prioritaires."""
+    from PIL import Image
+    game = disc / "PS3_GAME"
+    if not game.is_dir():
+        return
+    if not art.get("icon0") and (icon := find_ci(game, "ICON0.PNG")):
+        with Image.open(icon) as source:
+            source = source.convert("RGBA")
+        if max(source.size) > 512:
+            source.thumbnail((512, 512), Image.Resampling.LANCZOS)
+        canvas = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+        canvas.paste(source, ((512 - source.width) // 2, (512 - source.height) // 2))
+        target = work / "auto-icon0.png"
+        canvas.save(target, "PNG")
+        art["icon0"] = target
+        log("icon0.png : ICON0.PNG de PS3_GAME centré sur 512×512 transparent.")
+    if not art.get("pic1") and not art.get("pic0") and (pic := find_ci(game, "PIC1.PNG")):
+        art["pic1"] = art["pic0"] = pic
+        log("pic0 et pic1 : PIC1.PNG de PS3_GAME.")
+
+
 def cmd_pkg_make(folder):
     job = Job(folder)
     try:
@@ -461,6 +491,7 @@ def run_job(folder):
         for key in ("icon0", "pic0", "pic1", "snd0"):
             if as_dict(spec.get("art")).get(key):
                 art[key] = Path(spec["art"][key]).resolve(strict=True)
+        auto_art(disc, job.folder, art, job.progress)
         existing = inplace and (destination / "eboot.bin").is_file()
         progress = job.progress
 
@@ -544,7 +575,7 @@ def main(argv):
             import studio_audio_decode
             studio_audio_decode.decode(*args)
         elif command == "version":
-            emit({"engine": "ps3web-engine 1.2", "frozen": bool(getattr(sys, "frozen", False)), "python": sys.version.split()[0]})
+            emit({"engine": "ps3web-engine 1.3", "frozen": bool(getattr(sys, "frozen", False)), "python": sys.version.split()[0]})
         else:
             print(__doc__)
             return 2

@@ -12,7 +12,7 @@ function cfg(): array {
 
 function engine_path(): string { return BIN . '/ps3web-engine'; }
 
-const ENGINE_MIN = 1.2;
+const ENGINE_MIN = 1.3;
 
 /** Version du moteur installé (ex. 1.2), mise en cache selon la taille/date du fichier ; 0.0 si inconnue. */
 function engine_version(): float {
