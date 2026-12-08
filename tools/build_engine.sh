@@ -7,13 +7,13 @@ ROOT=$(pwd)
 export UV_PYTHON_INSTALL_DIR="$ROOT/.build/py" UV_CACHE_DIR="$ROOT/.build/cache" PYINSTALLER_CONFIG_DIR="$ROOT/.build/pyi"
 UV=${UV:-uv}
 $UV venv --clear --python 3.13 --managed-python .build/venv
-$UV pip install --python .build/venv/bin/python -q pyyaml pillow pycryptodome av etcpak pyinstaller==6.22.2
+$UV pip install --python .build/venv/bin/python -q pyyaml pillow numpy pycryptodome av etcpak pyinstaller==6.22.2
 rm -rf .build/work bin-release
 .build/venv/bin/pyinstaller --noconfirm --onefile --name ps3web-engine-linux-x86_64 --distpath bin-release --workpath .build/work --specpath .build/work \
   --paths engine \
   --hidden-import studio_core --hidden-import studio_media --hidden-import studio_pkg --hidden-import studio_firmware \
   --hidden-import studio_native --hidden-import studio_rpcs3 --hidden-import studio_disc --hidden-import studio_ids \
-  --hidden-import studio_locale --hidden-import studio_audio_decode \
+  --hidden-import numpy --hidden-import studio_locale --hidden-import studio_audio_decode \
   --hidden-import backend.prepare_dump --hidden-import backend.pack_update \
   --collect-data archspec --collect-all etcpak \
   --add-data "$ROOT/engine/assets/compatibility.json:assets" --add-data "$ROOT/engine/assets/translations.json:assets" \

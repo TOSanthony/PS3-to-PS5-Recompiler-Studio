@@ -575,7 +575,7 @@ def main(argv):
             import studio_audio_decode
             studio_audio_decode.decode(*args)
         elif command == "version":
-            emit({"engine": "ps3web-engine 1.3", "frozen": bool(getattr(sys, "frozen", False)), "python": sys.version.split()[0]})
+            emit({"engine": "ps3web-engine 1.4", "frozen": bool(getattr(sys, "frozen", False)), "python": sys.version.split()[0]})
         else:
             print(__doc__)
             return 2
